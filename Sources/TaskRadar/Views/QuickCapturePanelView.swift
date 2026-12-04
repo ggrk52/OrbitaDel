@@ -17,7 +17,7 @@ struct QuickCapturePanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                OrbitPulseLogoMark(size: 20)
+                OrbitPulseLogoMark(size: 20, animated: true)
                 Text("Быстрая задача")
                     .font(.headline)
                 Spacer()

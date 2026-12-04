@@ -6,6 +6,15 @@ import TaskRadarCore
 struct OrbitPulseLogoMark: View {
     var size: CGFloat = 24
     var showBackdrop: Bool = true
+    var animated: Bool = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sweepAngle: Double = 0
+    @State private var haloPulse = false
+
+    private var shouldAnimate: Bool {
+        animated && !reduceMotion
+    }
 
     var body: some View {
         ZStack {
@@ -37,40 +46,63 @@ struct OrbitPulseLogoMark: View {
                 )
                 .frame(width: orbitSize, height: orbitSize)
 
-            // 270° orbit arc starting at 12 o'clock clockwise to 9 o'clock
-            Circle()
-                .trim(from: 0, to: 0.75)
-                .stroke(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.475, green: 0.753, blue: 1.000),
-                            Color(red: 0.220, green: 0.545, blue: 0.992)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottomLeading
-                    ),
-                    style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .frame(width: orbitSize, height: orbitSize)
+            // Rotating sweep group when animated
+            ZStack {
+                Circle()
+                    .trim(from: 0, to: 0.75)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.475, green: 0.753, blue: 1.000),
+                                Color(red: 0.220, green: 0.545, blue: 0.992)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottomLeading
+                        ),
+                        style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: orbitSize, height: orbitSize)
+
+                // Coral signal node at 9 o'clock
+                ZStack {
+                    Circle()
+                        .stroke(
+                            Color(red: 1.0, green: 0.42, blue: 0.341)
+                                .opacity(shouldAnimate ? (haloPulse ? 0.10 : 0.55) : 0.38),
+                            lineWidth: max(1, strokeWidth * 0.35)
+                        )
+                        .frame(width: size * 0.22, height: size * 0.22)
+                        .scaleEffect(shouldAnimate ? (haloPulse ? 1.45 : 0.95) : 1.0)
+
+                    Circle()
+                        .fill(Color(red: 1.0, green: 0.42, blue: 0.341))
+                        .frame(width: size * 0.14, height: size * 0.14)
+                }
+                .offset(x: -orbitSize * 0.5)
+            }
+            .rotationEffect(.degrees(shouldAnimate ? sweepAngle : 0))
 
             // Central beacon dot
             Circle()
                 .fill(showBackdrop ? Color(red: 0.941, green: 0.965, blue: 0.988) : Color.primary)
                 .frame(width: size * 0.18, height: size * 0.18)
-
-            // Coral signal node at 9 o'clock
-            ZStack {
-                Circle()
-                    .stroke(Color(red: 1.0, green: 0.42, blue: 0.341).opacity(0.38), lineWidth: max(1, strokeWidth * 0.35))
-                    .frame(width: size * 0.22, height: size * 0.22)
-                Circle()
-                    .fill(Color(red: 1.0, green: 0.42, blue: 0.341))
-                    .frame(width: size * 0.14, height: size * 0.14)
-            }
-            .offset(x: -orbitSize * 0.5)
+                .scaleEffect(shouldAnimate ? (haloPulse ? 1.12 : 0.96) : 1.0)
         }
         .frame(width: size, height: size)
+        .onAppear {
+            guard shouldAnimate else { return }
+            withAnimation(.linear(duration: 8.0).repeatForever(autoreverses: false)) {
+                sweepAngle = 360
+            }
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+                haloPulse = true
+            }
+        }
+        .onDisappear {
+            sweepAngle = 0
+            haloPulse = false
+        }
     }
 }
 
@@ -84,7 +116,6 @@ enum OrbitPulseMenuBarIcon {
 
             NSColor.labelColor.setStroke()
             let arc = NSBezierPath()
-            // 270-degree sweep from 90° clockwise to 180° (Cocoa degrees: 90 -> 0 -> 270 -> 180)
             arc.appendArc(withCenter: center, radius: radius, startAngle: 90, endAngle: 180, clockwise: true)
             arc.lineWidth = 2.0
             arc.lineCapStyle = .round
@@ -140,15 +171,15 @@ struct PingProgressRing: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: size))
                     .foregroundStyle(invertedOnSelection ? .white : palette.doneGreen)
-                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.80)))
             } else {
                 if isOverdue && !reduceMotion {
                     Circle()
-                        .stroke(color.opacity(pulseActive ? 0.04 : 0.45), lineWidth: 1.5)
+                        .stroke(color.opacity(pulseActive ? 0.04 : 0.65), lineWidth: 1.7)
                         .frame(width: size, height: size)
-                        .scaleEffect(pulseActive ? 1.52 : 0.98)
+                        .scaleEffect(pulseActive ? 1.85 : 0.96)
                         .animation(
-                            .easeOut(duration: 2.2).repeatForever(autoreverses: false),
+                            .easeOut(duration: 1.8).repeatForever(autoreverses: false),
                             value: pulseActive
                         )
                         .onAppear { pulseActive = true }
@@ -157,10 +188,16 @@ struct PingProgressRing: View {
 
                 if rippleVisible && !reduceMotion {
                     Circle()
-                        .stroke(invertedOnSelection ? Color.white : palette.activeBlue, lineWidth: 1.8)
+                        .stroke(invertedOnSelection ? Color.white : palette.doneGreen, lineWidth: 2.0)
                         .frame(width: size, height: size)
-                        .scaleEffect(0.85 + rippleProgress * 0.85)
-                        .opacity(Double(1.0 - rippleProgress) * 0.7)
+                        .scaleEffect(0.85 + rippleProgress * 1.25)
+                        .opacity(Double(1.0 - rippleProgress) * 0.85)
+
+                    Circle()
+                        .stroke(invertedOnSelection ? Color.white.opacity(0.6) : palette.activeBlue, lineWidth: 1.4)
+                        .frame(width: size, height: size)
+                        .scaleEffect(0.75 + rippleProgress * 0.85)
+                        .opacity(Double(1.0 - rippleProgress) * 0.65)
                 }
 
                 Circle()
@@ -177,7 +214,8 @@ struct PingProgressRing: View {
                 if isOverdue {
                     Circle()
                         .fill(color)
-                        .frame(width: size * 0.38, height: size * 0.38)
+                        .frame(width: size * 0.40, height: size * 0.40)
+                        .scaleEffect(pulseActive && !reduceMotion ? 1.15 : 0.9)
                 }
             }
         }
@@ -186,10 +224,10 @@ struct PingProgressRing: View {
             guard newVal > oldVal, !reduceMotion else { return }
             rippleProgress = 0
             rippleVisible = true
-            withAnimation(.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.45)) {
+            withAnimation(.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.52)) {
                 rippleProgress = 1
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
                 rippleVisible = false
                 rippleProgress = 0
             }
@@ -197,7 +235,7 @@ struct PingProgressRing: View {
     }
 }
 
-/// Shared tactile "Пнул" button with crisp morphing confirmation ("Пнул" → "✓ 4ч").
+/// Shared tactile "Пнул" button with bouncy morph confirmation ("Пнул" → "✓ 4ч").
 struct PingActionButton: View {
     var compact: Bool = false
     var fullWidth: Bool = false
@@ -218,7 +256,9 @@ struct PingActionButton: View {
                 if justPinged {
                     Image(systemName: "checkmark")
                         .font(.caption2.weight(.bold))
+                        .transition(.scale(scale: 0.7).combined(with: .opacity))
                     Text("4ч")
+                        .transition(.opacity)
                 } else {
                     if !compact {
                         Image(systemName: "bell.badge")
@@ -235,18 +275,22 @@ struct PingActionButton: View {
                 backgroundColor,
                 in: RoundedRectangle(cornerRadius: compact ? 5 : 6)
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: compact ? 5 : 6)
+                    .stroke(justPinged ? palette.doneGreen.opacity(0.55) : Color.clear, lineWidth: 1)
+            )
             .foregroundStyle(foregroundColor)
-            .blur(radius: 0)
-            .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: justPinged)
+            .scaleEffect(justPinged && !reduceMotion ? 1.04 : 1.0)
+            .animation(reduceMotion ? nil : RadarMotion.bouncySpring, value: justPinged)
         }
         .buttonStyle(TactileButtonStyle())
     }
 
     private var backgroundColor: Color {
         if invertedOnSelection {
-            return justPinged ? Color.white.opacity(0.34) : Color.white.opacity(0.24)
+            return justPinged ? Color.white.opacity(0.36) : Color.white.opacity(0.24)
         }
-        return justPinged ? palette.doneGreen.opacity(0.18) : palette.activeBlue.opacity(0.13)
+        return justPinged ? palette.doneGreen.opacity(0.20) : palette.activeBlue.opacity(0.13)
     }
 
     private var foregroundColor: Color {
@@ -257,9 +301,13 @@ struct PingActionButton: View {
     private func triggerPing() {
         onPing()
         guard !reduceMotion else { return }
-        justPinged = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
-            justPinged = false
+        withAnimation(RadarMotion.bouncySpring) {
+            justPinged = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
+            withAnimation(RadarMotion.snappyEaseOut) {
+                justPinged = false
+            }
         }
     }
 }
@@ -351,38 +399,51 @@ struct PulseHeaderBar: View {
     let onOpenPalette: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var pillNamespace
+    @State private var alertBeacon = false
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
     var body: some View {
         HStack(spacing: 8) {
             pulsePill(
+                id: "overdue",
                 title: "Горит >4ч",
                 value: "\(store.overdueCount)",
                 accent: store.overdueCount > 0 ? palette.urgentRed : .secondary,
-                isActive: store.selectedFilter == .overdue
+                isActive: store.selectedFilter == .overdue,
+                pulsingDot: store.overdueCount > 0
             ) {
-                store.selectedFilter = (store.selectedFilter == .overdue) ? .active : .overdue
+                let target: TaskFilter = (store.selectedFilter == .overdue) ? .active : .overdue
+                if reduceMotion { store.selectedFilter = target }
+                else { withAnimation(RadarMotion.pillSlide) { store.selectedFilter = target } }
             }
 
             if let soonest = store.soonestRemainingSeconds {
                 pulsePill(
+                    id: "soonest",
                     title: "До пинга",
                     value: formatDurationRu(soonest),
                     accent: soonest <= 3600 ? palette.warningAmber : palette.activeBlue,
-                    isActive: false
+                    isActive: false,
+                    pulsingDot: false
                 ) {
-                    store.selectedFilter = .active
+                    if reduceMotion { store.selectedFilter = .active }
+                    else { withAnimation(RadarMotion.pillSlide) { store.selectedFilter = .active } }
                 }
             }
 
             pulsePill(
+                id: "active",
                 title: "В работе",
                 value: "\(store.activeCount)",
                 accent: palette.activeBlue,
-                isActive: store.selectedFilter == .active
+                isActive: store.selectedFilter == .active,
+                pulsingDot: false
             ) {
-                store.selectedFilter = .active
+                if reduceMotion { store.selectedFilter = .active }
+                else { withAnimation(RadarMotion.pillSlide) { store.selectedFilter = .active } }
             }
 
             Spacer()
@@ -418,17 +479,30 @@ struct PulseHeaderBar: View {
     }
 
     private func pulsePill(
+        id: String,
         title: String,
         value: String,
         accent: Color,
         isActive: Bool,
+        pulsingDot: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(accent)
-                    .frame(width: 6, height: 6)
+                ZStack {
+                    if pulsingDot && !reduceMotion {
+                        Circle()
+                            .stroke(accent.opacity(alertBeacon ? 0.05 : 0.65), lineWidth: 1.5)
+                            .frame(width: 8, height: 8)
+                            .scaleEffect(alertBeacon ? 2.1 : 1.0)
+                            .animation(.easeOut(duration: 1.8).repeatForever(autoreverses: false), value: alertBeacon)
+                            .onAppear { alertBeacon = true }
+                            .onDisappear { alertBeacon = false }
+                    }
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 6, height: 6)
+                }
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -439,13 +513,19 @@ struct PulseHeaderBar: View {
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .background(
-                isActive ? accent.opacity(0.14) : palette.subtleSurface,
-                in: Capsule()
-            )
+            .background {
+                if isActive {
+                    Capsule()
+                        .fill(accent.opacity(0.16))
+                        .matchedGeometryEffect(id: "pulseActiveBg", in: pillNamespace)
+                } else {
+                    Capsule()
+                        .fill(palette.subtleSurface)
+                }
+            }
             .overlay(
                 Capsule()
-                    .stroke(isActive ? accent.opacity(0.45) : palette.hairlineBorder, lineWidth: 1)
+                    .stroke(isActive ? accent.opacity(0.50) : palette.hairlineBorder, lineWidth: 1)
             )
         }
         .buttonStyle(TactileButtonStyle())

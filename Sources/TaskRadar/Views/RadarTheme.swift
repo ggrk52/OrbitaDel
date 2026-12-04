@@ -143,10 +143,12 @@ struct RadarPalette {
 }
 
 enum RadarMotion {
-    static let snappyEaseOut = Animation.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.18)
-    static let pressSpring = Animation.spring(response: 0.18, dampingFraction: 1.0)
-    static let uiSpring = Animation.spring(response: 0.26, dampingFraction: 1.0)
-    static let ringSpring = Animation.spring(response: 0.32, dampingFraction: 1.0)
+    static let snappyEaseOut = Animation.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.20)
+    static let pressSpring = Animation.spring(response: 0.20, dampingFraction: 0.82)
+    static let uiSpring = Animation.spring(response: 0.30, dampingFraction: 0.86)
+    static let bouncySpring = Animation.spring(response: 0.34, dampingFraction: 0.70)
+    static let ringSpring = Animation.spring(response: 0.38, dampingFraction: 0.78)
+    static let pillSlide = Animation.spring(response: 0.28, dampingFraction: 0.84)
 }
 
 struct TactileButtonStyle: ButtonStyle {

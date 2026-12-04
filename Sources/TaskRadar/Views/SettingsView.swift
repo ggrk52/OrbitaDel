@@ -16,7 +16,7 @@ struct SettingsView: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    OrbitPulseLogoMark(size: 46)
+                    OrbitPulseLogoMark(size: 46, animated: true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("TaskRadar")
                             .font(.title3.weight(.bold))

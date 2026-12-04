@@ -12,6 +12,9 @@ struct TaskRowView: View {
     let onMarkDone: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+    @State private var pingFlash = false
 
     private var task: TaskItem { row.task }
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
@@ -42,9 +45,11 @@ struct TaskRowView: View {
                 Button {
                     onToggleCollapse()
                 } label: {
-                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                    Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(isSelected ? .white : .secondary)
+                        .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                        .animation(reduceMotion ? nil : RadarMotion.uiSpring, value: isCollapsed)
                         .frame(width: 18, height: 20)
                         .contentShape(Rectangle())
                 }
@@ -179,5 +184,35 @@ struct TaskRowView: View {
         }
         .padding(.leading, CGFloat(row.depth) * 18)
         .padding(.vertical, 5)
+        .padding(.horizontal, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(
+                    pingFlash && !isSelected
+                        ? palette.doneGreen.opacity(0.14)
+                        : (isHovered && !isSelected ? palette.subtleSurface.opacity(0.7) : Color.clear)
+                )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(
+                    pingFlash ? palette.doneGreen.opacity(0.55) : Color.clear,
+                    lineWidth: pingFlash ? 1 : 0
+                )
+        )
+        .scaleEffect(pingFlash && !reduceMotion ? 1.008 : 1.0)
+        .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isHovered)
+        .animation(reduceMotion ? nil : RadarMotion.uiSpring, value: pingFlash)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+        .onChange(of: task.lastUpdatedAt) { oldValue, newValue in
+            guard newValue > oldValue else { return }
+            pingFlash = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                pingFlash = false
+            }
+        }
     }
 }

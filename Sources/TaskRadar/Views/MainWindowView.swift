@@ -24,6 +24,7 @@ struct MainWindowView: View {
     @State private var newStatus: TaskStatus = .waiting
     @State private var collapsedParentIDs: Set<UUID> = []
     @State private var pendingDoneConfirmation: PendingDoneConfirmation?
+    @Namespace private var sidebarNamespace
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -35,7 +36,7 @@ struct MainWindowView: View {
             viewMode = newMode
         }
         if animated && !reduceMotion {
-            withAnimation(.spring(response: 0.25, dampingFraction: 1.0), apply)
+            withAnimation(RadarMotion.uiSpring, apply)
         } else {
             apply()
         }
@@ -263,15 +264,23 @@ struct MainWindowView: View {
         List {
             Section("Радар") {
                 ForEach(TaskFilter.allCases) { filter in
+                    let isSelected = store.selectedFilter == filter
                     Button {
-                        store.selectedFilter = filter
-                        if (filter == .waiting || filter == .blocked || filter == .done) && viewMode == .board {
-                            setViewMode(.radar)
+                        let select = {
+                            store.selectedFilter = filter
+                            if (filter == .waiting || filter == .blocked || filter == .done) && viewMode == .board {
+                                setViewMode(.radar)
+                            }
+                        }
+                        if reduceMotion {
+                            select()
+                        } else {
+                            withAnimation(RadarMotion.pillSlide, select)
                         }
                     } label: {
                         HStack {
                             Label(filter.displayName, systemImage: iconName(for: filter))
-                                .foregroundStyle(store.selectedFilter == filter ? palette.activeBlue : .primary)
+                                .foregroundStyle(isSelected ? palette.activeBlue : .primary)
                             Spacer()
                             let count = countForFilter(filter)
                             if count > 0 {
@@ -286,36 +295,54 @@ struct MainWindowView: View {
                                     .foregroundStyle(filter == .overdue ? .white : .secondary)
                             }
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 7)
+                                    .fill(palette.activeBlue.opacity(0.15))
+                                    .matchedGeometryEffect(id: "sidebarFilterPill", in: sidebarNamespace)
+                            }
+                        }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .padding(.vertical, 2)
-                    .listRowBackground(
-                        store.selectedFilter == filter
-                            ? palette.activeBlue.opacity(0.14)
-                            : Color.clear
-                    )
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
                 }
             }
 
             if !store.distinctAssignees.isEmpty {
                 Section("Ответственные") {
                     Button {
-                        store.selectedAssignee = nil
+                        let select = { store.selectedAssignee = nil }
+                        if reduceMotion { select() } else { withAnimation(RadarMotion.pillSlide, select) }
                     } label: {
                         HStack {
                             Text("Все")
                                 .foregroundStyle(store.selectedAssignee == nil ? palette.activeBlue : .primary)
                             Spacer()
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background {
+                            if store.selectedAssignee == nil {
+                                RoundedRectangle(cornerRadius: 7)
+                                    .fill(palette.activeBlue.opacity(0.15))
+                                    .matchedGeometryEffect(id: "sidebarAssigneePill", in: sidebarNamespace)
+                            }
+                        }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .listRowBackground(store.selectedAssignee == nil ? palette.activeBlue.opacity(0.14) : Color.clear)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
 
                     ForEach(store.distinctAssignees, id: \.self) { assignee in
+                        let isAssigneeSelected = store.selectedAssignee == assignee
                         Button {
-                            store.selectedAssignee = assignee
+                            let select = { store.selectedAssignee = assignee }
+                            if reduceMotion { select() } else { withAnimation(RadarMotion.pillSlide, select) }
                         } label: {
                             HStack {
                                 AssigneeAvatarPill(name: assignee, compact: true)
@@ -329,10 +356,20 @@ struct MainWindowView: View {
                                         .foregroundStyle(.secondary)
                                 }
                             }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background {
+                                if isAssigneeSelected {
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .fill(palette.activeBlue.opacity(0.15))
+                                        .matchedGeometryEffect(id: "sidebarAssigneePill", in: sidebarNamespace)
+                                }
+                            }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(store.selectedAssignee == assignee ? palette.activeBlue.opacity(0.14) : Color.clear)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
                     }
                 }
             }
@@ -363,22 +400,26 @@ struct MainWindowView: View {
                 .background(Color.orange.opacity(0.12))
             }
 
-            if viewMode == .board {
-                KanbanBoardView(
-                    store: store,
-                    onRequestStatusChange: { task, newStatus in
-                        requestStatusChange(for: task, status: newStatus)
-                    },
-                    onPing: { task in
-                        Task { await store.recordPing(taskID: task.id) }
-                    },
-                    onAddTaskInStatus: { status in
-                        newStatus = status
-                        showingNewTaskSheet = true
-                    }
-                )
-            } else {
-                radarListContent
+            Group {
+                if viewMode == .board {
+                    KanbanBoardView(
+                        store: store,
+                        onRequestStatusChange: { task, newStatus in
+                            requestStatusChange(for: task, status: newStatus)
+                        },
+                        onPing: { task in
+                            Task { await store.recordPing(taskID: task.id) }
+                        },
+                        onAddTaskInStatus: { status in
+                            newStatus = status
+                            showingNewTaskSheet = true
+                        }
+                    )
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.985)))
+                } else {
+                    radarListContent
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.985)))
+                }
             }
         }
         .navigationTitle(viewMode == .board ? "Доска по статусам" : store.selectedFilter.displayName)
@@ -389,7 +430,7 @@ struct MainWindowView: View {
         let rows = store.visibleTreeRows(collapsedParentIDs: collapsedParentIDs)
         if rows.isEmpty {
             VStack(spacing: 14) {
-                OrbitPulseLogoMark(size: 48)
+                OrbitPulseLogoMark(size: 48, animated: true)
                 Text("Нет задач")
                     .font(.title3.weight(.semibold))
                 Text("Нажмите ⌘N, ⌘K или ⌥Space из любого окна, чтобы быстро добавить задачу.")
@@ -463,7 +504,7 @@ struct MainWindowView: View {
             .id(task.id)
         } else {
             VStack(spacing: 12) {
-                OrbitPulseLogoMark(size: 42)
+                OrbitPulseLogoMark(size: 42, animated: true)
                 Text("Выберите задачу")
                     .font(.headline)
                 Text("Нажмите ⌘K для быстрого перехода, ⌘⇧P для пинга или кликните по задаче.")
@@ -590,6 +631,8 @@ private struct TaskDetailInspectorView: View {
     @State private var relationComposer: InlineRelationComposer?
     @State private var relationTitle = ""
     @State private var relationAssignee = ""
+    @State private var pingFlash = false
+    @State private var hoveredChainID: UUID?
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -799,8 +842,10 @@ private struct TaskDetailInspectorView: View {
                             }
                         }
                         .padding(.vertical, 2)
+                        .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
                     }
                 }
+                .animation(reduceMotion ? nil : RadarMotion.uiSpring, value: task.updates.count)
 
                 Divider()
 
@@ -851,6 +896,11 @@ private struct TaskDetailInspectorView: View {
                             .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.hairlineBorder, lineWidth: 1))
                         }
                         .buttonStyle(TactileButtonStyle())
+                        .scaleEffect(hoveredChainID == prev.id && !reduceMotion ? 1.03 : 1.0)
+                        .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: hoveredChainID)
+                        .onHover { hovering in
+                            hoveredChainID = hovering ? prev.id : (hoveredChainID == prev.id ? nil : hoveredChainID)
+                        }
                         .frame(maxWidth: 150)
 
                         Image(systemName: "arrow.right")
@@ -890,6 +940,11 @@ private struct TaskDetailInspectorView: View {
                             .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.hairlineBorder, lineWidth: 1))
                         }
                         .buttonStyle(TactileButtonStyle())
+                        .scaleEffect(hoveredChainID == next.id && !reduceMotion ? 1.03 : 1.0)
+                        .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: hoveredChainID)
+                        .onHover { hovering in
+                            hoveredChainID = hovering ? next.id : (hoveredChainID == next.id ? nil : hoveredChainID)
+                        }
                         .frame(maxWidth: 150)
                     }
                 }
@@ -1122,7 +1177,9 @@ private struct TaskDetailInspectorView: View {
         let silence = task.silenceDuration(at: store.now)
         let isOverdue = task.isOverdue(at: store.now)
         let remaining = max(0, nagIntervalSeconds - silence)
-        let bannerAccent = !task.status.isActive ? palette.doneGreen : (isOverdue ? palette.urgentRed : palette.activeBlue)
+        let bannerAccent = pingFlash
+            ? palette.doneGreen
+            : (!task.status.isActive ? palette.doneGreen : (isOverdue ? palette.urgentRed : palette.activeBlue))
 
         return HStack(spacing: 12) {
             PingProgressRing(task: task, now: store.now, size: 22)
@@ -1152,8 +1209,21 @@ private struct TaskDetailInspectorView: View {
             Spacer()
         }
         .padding(12)
-        .background(bannerAccent.opacity(0.11), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(bannerAccent.opacity(0.28), lineWidth: 1))
+        .background(bannerAccent.opacity(pingFlash ? 0.20 : 0.11), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(bannerAccent.opacity(pingFlash ? 0.72 : 0.28), lineWidth: pingFlash ? 1.5 : 1)
+        )
+        .scaleEffect(pingFlash && !reduceMotion ? 1.015 : 1.0)
+        .animation(reduceMotion ? nil : RadarMotion.bouncySpring, value: pingFlash)
+        .onChange(of: task.lastUpdatedAt) { oldValue, newValue in
+            guard newValue > oldValue else { return }
+            pingFlash = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(480))
+                pingFlash = false
+            }
+        }
     }
 
     private func entryIcon(_ kind: TaskUpdateKind) -> String {

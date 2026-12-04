@@ -9,7 +9,7 @@ struct KanbanBoardView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovered = false
+    @State private var appeared = false
     @State private var targetedStatus: TaskStatus?
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
@@ -22,18 +22,22 @@ struct KanbanBoardView: View {
 
             ScrollView(.horizontal, showsIndicators: true) {
                 HStack(alignment: .top, spacing: 10) {
-                    ForEach(boardStatuses) { status in
-                        columnView(for: status, width: columnWidth)
+                    ForEach(Array(boardStatuses.enumerated()), id: \.element) { index, status in
+                        columnView(for: status, width: columnWidth, index: index)
                     }
                 }
                 .padding(14)
                 .frame(minHeight: proxy.size.height, alignment: .top)
             }
+            .onAppear {
+                guard !appeared else { return }
+                appeared = true
+            }
         }
         .background(palette.canvasBackground)
     }
 
-    private func columnView(for status: TaskStatus, width: CGFloat) -> some View {
+    private func columnView(for status: TaskStatus, width: CGFloat, index: Int) -> some View {
         let columnTasks = store.tasks(for: status)
         let overdueInColumn = columnTasks.count { $0.isOverdue(at: store.now) }
         let isTargeted = targetedStatus == status
@@ -111,23 +115,41 @@ struct KanbanBoardView: View {
                                 }
                             )
                             .draggable(task.id.uuidString)
+                            .transition(
+                                reduceMotion
+                                    ? .identity
+                                    : .asymmetric(
+                                        insertion: .opacity.combined(with: .scale(scale: 0.95)),
+                                        removal: .opacity
+                                    )
+                            )
                         }
                     }
                 }
                 .padding(.bottom, 8)
+                .animation(reduceMotion ? nil : RadarMotion.uiSpring, value: columnTasks.map(\.id))
             }
         }
         .padding(10)
         .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
-            isTargeted ? statusColor.opacity(0.08) : palette.columnBackground,
+            isTargeted ? statusColor.opacity(0.10) : palette.columnBackground,
             in: RoundedRectangle(cornerRadius: 12)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(isTargeted ? statusColor.opacity(0.65) : palette.hairlineBorder, lineWidth: isTargeted ? 1.5 : 1)
+                .stroke(isTargeted ? statusColor.opacity(0.75) : palette.hairlineBorder, lineWidth: isTargeted ? 1.5 : 1)
         )
+        .scaleEffect(isTargeted && !reduceMotion ? 1.015 : 1.0)
+        .shadow(color: isTargeted ? statusColor.opacity(0.22) : .clear, radius: isTargeted ? 12 : 0, y: 2)
+        .opacity(appeared || reduceMotion ? 1 : 0)
+        .offset(y: appeared || reduceMotion ? 0 : 12)
+        .animation(
+            reduceMotion ? nil : RadarMotion.uiSpring.delay(Double(index) * 0.045),
+            value: appeared
+        )
+        .animation(reduceMotion ? nil : RadarMotion.bouncySpring, value: isTargeted)
         .dropDestination(for: String.self) { items, _ in
             guard let idString = items.first,
                   let droppedID = UUID(uuidString: idString),
@@ -154,6 +176,7 @@ private struct KanbanCardView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
+    @State private var pingFlash = false
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
     private var silence: TimeInterval { task.silenceDuration(at: store.now) }
@@ -247,12 +270,14 @@ private struct KanbanCardView: View {
         .padding(10)
         .padding(.leading, 3)
         .background(
-            isSelected ? palette.cardSelectedBackground : palette.cardBackground,
+            pingFlash
+                ? palette.doneGreen.opacity(0.14)
+                : (isSelected ? palette.cardSelectedBackground : palette.cardBackground),
             in: RoundedRectangle(cornerRadius: 10)
         )
         .overlay(alignment: .leading) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(urgencyColor)
+                .fill(pingFlash ? palette.doneGreen : urgencyColor)
                 .frame(width: 3)
                 .padding(.vertical, 7)
                 .padding(.leading, 3)
@@ -260,17 +285,39 @@ private struct KanbanCardView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10)
                 .stroke(
-                    isSelected
-                        ? palette.activeBlue.opacity(0.75)
-                        : (isHovered
-                            ? palette.activeBlue.opacity(0.38)
-                            : (isOverdue ? palette.urgentRed.opacity(0.45) : palette.hairlineBorder)),
-                    lineWidth: isSelected ? 1.5 : 1
+                    pingFlash
+                        ? palette.doneGreen.opacity(0.72)
+                        : (isSelected
+                            ? palette.activeBlue.opacity(0.75)
+                            : (isHovered
+                                ? palette.activeBlue.opacity(0.45)
+                                : (isOverdue ? palette.urgentRed.opacity(0.45) : palette.hairlineBorder))),
+                    lineWidth: (isSelected || pingFlash) ? 1.5 : 1
                 )
         )
+        .scaleEffect(
+            reduceMotion
+                ? 1.0
+                : (pingFlash ? 1.022 : (isHovered ? 1.014 : 1.0))
+        )
+        .offset(y: isHovered && !reduceMotion ? -1.5 : 0)
+        .shadow(
+            color: Color.black.opacity(isHovered ? (colorScheme == .dark ? 0.30 : 0.08) : 0),
+            radius: isHovered ? 8 : 0,
+            y: isHovered ? 3 : 0
+        )
         .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isHovered)
+        .animation(reduceMotion ? nil : RadarMotion.bouncySpring, value: pingFlash)
         .onHover { hovering in
             isHovered = hovering
+        }
+        .onChange(of: task.lastUpdatedAt) { oldValue, newValue in
+            guard newValue > oldValue else { return }
+            pingFlash = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(460))
+                pingFlash = false
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)

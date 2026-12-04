@@ -8,9 +8,11 @@ struct MenuBarPopoverView: View {
     let onOpenSettings: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var quickTitle = ""
     @State private var quickAssignee = ""
     @State private var pendingDonePrompt: (task: TaskItem, openCount: Int)?
+    @State private var hoveredTaskID: UUID?
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -25,7 +27,7 @@ struct MenuBarPopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                OrbitPulseLogoMark(size: 20)
+                OrbitPulseLogoMark(size: 20, animated: true)
                 Text("TaskRadar")
                     .font(.headline)
                 Spacer()
@@ -107,20 +109,41 @@ struct MenuBarPopoverView: View {
                             CompleteActionButton(compact: true) {
                                 let openCount = store.openSubtaskCount(of: task.id)
                                 if openCount > 0 {
-                                    pendingDonePrompt = (task, openCount)
+                                    if reduceMotion {
+                                        pendingDonePrompt = (task, openCount)
+                                    } else {
+                                        withAnimation(RadarMotion.uiSpring) {
+                                            pendingDonePrompt = (task, openCount)
+                                        }
+                                    }
                                 } else {
                                     Task { await store.updateStatus(taskID: task.id, status: .done) }
                                 }
                             }
                         }
                         .padding(7)
-                        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
+                        .background(
+                            hoveredTaskID == task.id ? palette.cardSelectedBackground : palette.cardBackground,
+                            in: RoundedRectangle(cornerRadius: 8)
+                        )
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
-                                .stroke(overdue ? palette.urgentRed.opacity(0.35) : palette.hairlineBorder, lineWidth: 1)
+                                .stroke(
+                                    hoveredTaskID == task.id
+                                        ? palette.activeBlue.opacity(0.45)
+                                        : (overdue ? palette.urgentRed.opacity(0.35) : palette.hairlineBorder),
+                                    lineWidth: 1
+                                )
                         )
+                        .scaleEffect(hoveredTaskID == task.id && !reduceMotion ? 1.012 : 1.0)
+                        .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: hoveredTaskID)
+                        .onHover { hovering in
+                            hoveredTaskID = hovering ? task.id : (hoveredTaskID == task.id ? nil : hoveredTaskID)
+                        }
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
                     }
                 }
+                .animation(reduceMotion ? nil : RadarMotion.uiSpring, value: topActiveTasks.map(\.id))
             }
 
             if let prompt = pendingDonePrompt {
@@ -149,7 +172,13 @@ struct MenuBarPopoverView: View {
                         Spacer()
 
                         Button("Отмена") {
-                            pendingDonePrompt = nil
+                            if reduceMotion {
+                                pendingDonePrompt = nil
+                            } else {
+                                withAnimation(RadarMotion.uiSpring) {
+                                    pendingDonePrompt = nil
+                                }
+                            }
                         }
                         .buttonStyle(.borderless)
                         .controlSize(.mini)
@@ -157,6 +186,7 @@ struct MenuBarPopoverView: View {
                 }
                 .padding(8)
                 .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
             }
 
             Divider()
