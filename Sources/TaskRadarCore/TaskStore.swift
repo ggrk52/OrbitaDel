@@ -16,6 +16,8 @@ public final class TaskStore {
     private let scheduler: NotificationScheduler
     private let clock: @Sendable () -> Date
     private var reconcileTimerTask: Task<Void, Never>?
+    private var isReconciling = false
+    private var needsAnotherReconcile = false
 
     public init(
         persistence: any TaskPersisting,
@@ -141,7 +143,7 @@ public final class TaskStore {
         tasks.append(item)
         selectedTaskID = item.id
         persistSafely()
-        await scheduler.reschedule(task: item, now: timestamp)
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [item.id], now: timestamp)
         return item
     }
 
@@ -167,9 +169,9 @@ public final class TaskStore {
             TaskUpdateEntry(timestamp: timestamp, kind: .statusChanged, summary: summary)
         )
 
-        let updated = tasks[idx]
+        let updatedID = tasks[idx].id
         persistSafely()
-        await scheduler.reschedule(task: updated, now: timestamp)
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
     }
 
     public func recordPing(taskID: UUID, note: String = "") async {
@@ -186,9 +188,9 @@ public final class TaskStore {
             TaskUpdateEntry(timestamp: timestamp, kind: .pinged, summary: summary)
         )
 
-        let updated = tasks[idx]
+        let updatedID = tasks[idx].id
         persistSafely()
-        await scheduler.reschedule(task: updated, now: timestamp)
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
     }
 
     public func updateDetails(taskID: UUID, title: String, assignee: String, project: String) async {
@@ -200,11 +202,11 @@ public final class TaskStore {
         tasks[idx].assignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines)
         tasks[idx].project = project.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let updated = tasks[idx]
+        let updatedID = tasks[idx].id
         let timestamp = clock()
         now = timestamp
         persistSafely()
-        await scheduler.reschedule(task: updated, now: timestamp)
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
     }
 
     public func deleteTask(taskID: UUID) async {
@@ -213,21 +215,46 @@ public final class TaskStore {
             selectedTaskID = filteredTasks.first?.id
         }
         persistSafely()
-        await scheduler.cancel(taskID: taskID)
+        let timestamp = clock()
+        now = timestamp
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [taskID], now: timestamp)
     }
 
     public func reconcileNow() async {
-        let timestamp = clock()
-        now = timestamp
-        let result = await scheduler.reconcile(tasks: tasks, now: timestamp)
-
-        if !result.notifiedTaskIDs.isEmpty {
-            let notifiedSet = Set(result.notifiedTaskIDs)
-            for idx in tasks.indices where notifiedSet.contains(tasks[idx].id) {
-                tasks[idx].lastNotifiedAt = timestamp
-            }
-            persistSafely()
+        if isReconciling {
+            needsAnotherReconcile = true
+            return
         }
+
+        isReconciling = true
+        defer { isReconciling = false }
+
+        repeat {
+            needsAnotherReconcile = false
+            let timestamp = clock()
+            now = timestamp
+            let snapshot = tasks
+            let result = await scheduler.reconcile(tasks: snapshot, now: timestamp)
+
+            let notifiedSet = Set(result.notifiedTaskIDs)
+            var didMutate = false
+
+            for idx in tasks.indices where tasks[idx].status.isActive {
+                let id = tasks[idx].id
+                if notifiedSet.contains(id), tasks[idx].effectiveNagAnchor < timestamp {
+                    tasks[idx].lastNotifiedAt = timestamp
+                    didMutate = true
+                } else if let deliveredDate = result.deliveredTaskDates[id],
+                          tasks[idx].effectiveNagAnchor < deliveredDate {
+                    tasks[idx].lastNotifiedAt = deliveredDate
+                    didMutate = true
+                }
+            }
+
+            if didMutate {
+                persistSafely()
+            }
+        } while needsAnotherReconcile
     }
 
     public func startReconcileTimer() {

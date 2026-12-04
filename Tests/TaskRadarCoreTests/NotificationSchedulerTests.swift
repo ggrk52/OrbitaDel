@@ -6,12 +6,21 @@ actor MockNotificationCenterClient: NotificationCenterClient {
     var requestsByID: [String: ScheduledNotificationRequest] = [:]
     var addCalls: [ScheduledNotificationRequest] = []
     var removedIdentifiersHistory: [[String]] = []
+    var delivered: [DeliveredNotification] = []
+    var addDelayNanoseconds: UInt64 = 0
 
     func pendingRequestIdentifiers() async -> [String] {
         Array(requestsByID.keys)
     }
 
+    func deliveredNotifications() async -> [DeliveredNotification] {
+        delivered
+    }
+
     func add(_ request: ScheduledNotificationRequest) async throws {
+        if addDelayNanoseconds > 0 {
+            try? await Task.sleep(nanoseconds: addDelayNanoseconds)
+        }
         requestsByID[request.identifier] = request
         addCalls.append(request)
     }
@@ -21,6 +30,19 @@ actor MockNotificationCenterClient: NotificationCenterClient {
         for id in identifiers {
             requestsByID.removeValue(forKey: id)
         }
+    }
+
+    func removeDelivered(identifiers: [String]) async {
+        let set = Set(identifiers)
+        delivered.removeAll { set.contains($0.identifier) }
+    }
+
+    func seedDelivered(identifier: String, date: Date) {
+        delivered.append(DeliveredNotification(identifier: identifier, date: date))
+    }
+
+    func setAddDelay(nanoseconds: UInt64) {
+        addDelayNanoseconds = nanoseconds
     }
 
     func request(for identifier: String) -> ScheduledNotificationRequest? {
@@ -190,4 +212,54 @@ actor MockNotificationCenterClient: NotificationCenterClient {
     #expect(pending.count == 64)
     #expect(pending.contains("task-nag-\(staleTask.id.uuidString)") == false)
     #expect(pending.contains("task-nag-\(tasks[69].id.uuidString)") == true)
+}
+
+@Test func deliveredTriggerNotificationAdvancesLastNotifiedAtWithoutDuplicateCatchUp() async {
+    let client = MockNotificationCenterClient()
+    let scheduler = NotificationScheduler(client: client)
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let deliveredAt = base.addingTimeInterval(14_400)
+    let tickAt = base.addingTimeInterval(14_430)
+
+    let task = TaskItem(
+        title: "ЮНУ API",
+        assignee: "ЮНУ",
+        status: .waiting,
+        createdAt: base,
+        lastUpdatedAt: base
+    )
+    let nagID = NotificationScheduler.nagIdentifier(for: task.id)
+    await client.seedPending(identifier: nagID, taskID: task.id)
+    await client.seedDelivered(identifier: nagID, date: deliveredAt)
+
+    let result = await scheduler.reconcile(tasks: [task], now: tickAt)
+    #expect(result.notifiedTaskIDs.isEmpty)
+    #expect(result.sentSummary == false)
+    #expect(result.deliveredTaskDates[task.id] == deliveredAt)
+}
+
+@Test func syncPendingSchedulesDoesNotFire1sAlertOnOverdueDetailEdit() async {
+    let client = MockNotificationCenterClient()
+    let scheduler = NotificationScheduler(client: client)
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let editTime = base.addingTimeInterval(5 * 3600)
+
+    let task = TaskItem(
+        title: "Обновлённый заголовок",
+        status: .waiting,
+        createdAt: base,
+        lastUpdatedAt: base
+    )
+
+    await scheduler.syncPendingSchedules(
+        tasks: [task],
+        invalidatedTaskIDs: [task.id],
+        now: editTime
+    )
+
+    let addCalls = await client.addCalls
+    #expect(addCalls.count == 1)
+    #expect(addCalls[0].identifier == NotificationScheduler.nagIdentifier(for: task.id))
+    #expect(addCalls[0].timeInterval == 14_400)
+    #expect(addCalls[0].repeats == true)
 }

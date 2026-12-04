@@ -180,3 +180,70 @@ private func makeStore(
     #expect(store.tasks.isEmpty)
     #expect(persistence.saveCallCount == 0)
 }
+
+@Test @MainActor func concurrentReconcileNowCallsDoNotDuplicateOrClobberPing() async {
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let wake = base.addingTimeInterval(5 * 3600)
+    let overdue = TaskItem(
+        title: "ЮНУ заказ",
+        assignee: "ЮНУ",
+        status: .waiting,
+        createdAt: base,
+        lastUpdatedAt: base
+    )
+    let persistence = InMemoryPersistence(stored: [overdue])
+    let client2 = MockNotificationCenterClient()
+    let scheduler = NotificationScheduler(client: client2)
+    let clock = MutableClock(base)
+    let concurrentStore = TaskStore(persistence: persistence, scheduler: scheduler, clock: { clock.current })
+
+    await concurrentStore.loadAndReconcile()
+
+    clock.current = wake
+    await client2.setAddDelay(nanoseconds: 50_000_000)
+
+    async let first: Void = concurrentStore.reconcileNow()
+    async let second: Void = concurrentStore.reconcileNow()
+    _ = await (first, second)
+
+    let immediateNotifs = await client2.addCalls.filter {
+        $0.identifier.hasPrefix("task-nag-now-") || $0.identifier == NotificationScheduler.summaryIdentifier
+    }
+    #expect(immediateNotifs.count == 1)
+
+    // Verify recordPing during an in-flight reconcile is not clobbered
+    clock.current = wake.addingTimeInterval(5 * 3600)
+    async let slowReconcile: Void = concurrentStore.reconcileNow()
+    try? await Task.sleep(nanoseconds: 10_000_000)
+    clock.current = wake.addingTimeInterval(5 * 3600 + 5)
+    await concurrentStore.recordPing(taskID: overdue.id, note: "Пнул прямо во время сверки")
+    await slowReconcile
+
+    #expect(concurrentStore.tasks[0].lastUpdatedAt == wake.addingTimeInterval(5 * 3600 + 5))
+    #expect(concurrentStore.tasks[0].lastNotifiedAt == nil)
+}
+
+@Test @MainActor func mutationsMaintain64SlotCapImmediately() async {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let initial = (1...64).map { idx in
+        TaskItem(
+            title: "Task \(idx)",
+            status: .waiting,
+            createdAt: now.addingTimeInterval(-TimeInterval(idx * 60)),
+            lastUpdatedAt: now.addingTimeInterval(-TimeInterval(idx * 60))
+        )
+    }
+
+    let (store, _, client, _) = makeStore(stored: initial, start: now)
+    await store.loadAndReconcile()
+    #expect(await client.pendingRequestIdentifiers().count == 64)
+
+    let added = await store.addTask(title: "Новая 65-я задача", status: .waiting)
+    let addedID = try! #require(added?.id)
+    #expect(await client.pendingRequestIdentifiers().count == 64)
+
+    await store.deleteTask(taskID: initial[63].id)
+    let pendingAfterDelete = await client.pendingRequestIdentifiers()
+    #expect(pendingAfterDelete.count == 64)
+    #expect(pendingAfterDelete.contains(NotificationScheduler.nagIdentifier(for: addedID)))
+}

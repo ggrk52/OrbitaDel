@@ -24,7 +24,9 @@ final class AppController {
         }
     }
 
-    private var started = false
+    private var startTask: Task<Void, Never>?
+    private var readyContinuations: [CheckedContinuation<Void, Never>] = []
+    private var isReady = false
 
     init() {
         let client = SystemNotificationClient()
@@ -48,11 +50,29 @@ final class AppController {
         } else {
             self.hotKeyPreset = .optionSpace
         }
+
+        client.onPingAction = { [weak self] taskID in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.ensureReady()
+                await self.store.recordPing(taskID: taskID)
+            }
+        }
+        client.onDoneAction = { [weak self] taskID in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.ensureReady()
+                await self.store.updateStatus(taskID: taskID, status: .done)
+            }
+        }
+        client.installDelegateAndCategoriesSync()
     }
 
     func start(appDelegate: AppDelegate, openMainWindow: @escaping @MainActor () -> Void) async {
-        guard !started else { return }
-        started = true
+        if let existing = startTask {
+            await existing.value
+            return
+        }
 
         appDelegate.setOpenMainWindowAction(openMainWindow)
         appDelegate.setQuickCaptureBuilder { [store, weak appDelegate] in
@@ -63,29 +83,59 @@ final class AppController {
             )
         }
 
-        notificationClient.onPingAction = { [store] taskID in
-            Task { await store.recordPing(taskID: taskID) }
-        }
-        notificationClient.onDoneAction = { [store] taskID in
-            Task { await store.updateStatus(taskID: taskID, status: .done) }
-        }
-        notificationClient.onOpenOverdue = { [store, weak appDelegate] in
-            store.selectedFilter = .overdue
-            appDelegate?.showMainWindow()
+        notificationClient.onOpenOverdue = { [weak self, weak appDelegate] taskID in
+            Task { @MainActor [weak self, weak appDelegate] in
+                guard let self else { return }
+                await self.ensureReady()
+                await self.store.reconcileNow()
+                self.store.selectedFilter = .overdue
+                if let taskID {
+                    self.store.selectedTaskID = taskID
+                }
+                appDelegate?.showMainWindow()
+            }
         }
 
         hotKeyManager.onHotKeyPressed = { [weak appDelegate] in
             appDelegate?.toggleQuickCapture()
         }
-        hotKeyManager.onWake = { [store] in
-            Task { await store.reconcileNow() }
+        hotKeyManager.onWake = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.ensureReady()
+                await self.store.reconcileNow()
+            }
         }
         hotKeyManager.setPreset(hotKeyPreset)
         hotKeyManager.setEnabled(hotKeyEnabled)
 
-        _ = await notificationClient.registerCategoriesAndRequestAuth()
-        await store.loadAndReconcile()
-        store.startReconcileTimer()
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.notificationClient.registerCategoriesAndRequestAuth()
+            await self.store.loadAndReconcile()
+            self.store.startReconcileTimer()
+
+            self.isReady = true
+            let waiting = self.readyContinuations
+            self.readyContinuations.removeAll()
+            for cont in waiting {
+                cont.resume()
+            }
+        }
+
+        startTask = task
+        await task.value
+    }
+
+    func ensureReady() async {
+        if isReady { return }
+        await withCheckedContinuation { continuation in
+            if isReady {
+                continuation.resume()
+            } else {
+                readyContinuations.append(continuation)
+            }
+        }
     }
 }
 

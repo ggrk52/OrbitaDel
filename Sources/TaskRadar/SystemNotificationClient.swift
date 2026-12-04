@@ -8,14 +8,14 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
 
     @MainActor public var onPingAction: (@MainActor (UUID) -> Void)?
     @MainActor public var onDoneAction: (@MainActor (UUID) -> Void)?
-    @MainActor public var onOpenOverdue: (@MainActor () -> Void)?
+    @MainActor public var onOpenOverdue: (@MainActor (UUID?) -> Void)?
 
     private var isRunningInAppBundle: Bool {
         Bundle.main.bundleURL.pathExtension == "app" && Bundle.main.bundleIdentifier != nil
     }
 
-    public func registerCategoriesAndRequestAuth() async -> Bool {
-        guard isRunningInAppBundle else { return false }
+    public func installDelegateAndCategoriesSync() {
+        guard isRunningInAppBundle else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
 
@@ -44,9 +44,13 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
         )
 
         center.setNotificationCategories([nagCategory, summaryCategory])
+    }
 
+    public func registerCategoriesAndRequestAuth() async -> Bool {
+        guard isRunningInAppBundle else { return false }
+        installDelegateAndCategoriesSync()
         do {
-            return try await center.requestAuthorization(options: [.alert, .sound, .badge])
+            return try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         } catch {
             return false
         }
@@ -62,6 +66,14 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
         guard isRunningInAppBundle else { return [] }
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
         return requests.map(\.identifier)
+    }
+
+    public func deliveredNotifications() async -> [DeliveredNotification] {
+        guard isRunningInAppBundle else { return [] }
+        let notifications = await UNUserNotificationCenter.current().deliveredNotifications()
+        return notifications.map { item in
+            DeliveredNotification(identifier: item.request.identifier, date: item.date)
+        }
     }
 
     public func add(_ request: ScheduledNotificationRequest) async throws {
@@ -93,6 +105,11 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
     public func removePending(identifiers: [String]) async {
         guard isRunningInAppBundle, !identifiers.isEmpty else { return }
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    public func removeDelivered(identifiers: [String]) async {
+        guard isRunningInAppBundle, !identifiers.isEmpty else { return }
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     public func sendTestNotification() async throws {
@@ -135,7 +152,7 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
                     self.onDoneAction?(taskID)
                 }
             case UNNotificationDefaultActionIdentifier:
-                self.onOpenOverdue?()
+                self.onOpenOverdue?(taskID)
             default:
                 break
             }
