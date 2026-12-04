@@ -67,3 +67,56 @@ private func makeTempFileURL() -> (dir: URL, file: URL) {
     let backupContent = try String(contentsOf: backupURL, encoding: .utf8)
     #expect(backupContent == "{not-valid-json")
 }
+
+@Test func legacyJSONWithoutRelationFieldsDecodesWithNilLinks() throws {
+    let (dir, file) = makeTempFileURL()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let id = UUID()
+    let legacyJSON = """
+    [
+      {
+        "id": "\(id.uuidString)",
+        "title": "Старая задача из v1",
+        "assignee": "ЮНУ",
+        "project": "API",
+        "status": "waiting",
+        "createdAt": "2026-12-04T10:00:00Z",
+        "lastUpdatedAt": "2026-12-04T10:00:00Z",
+        "updates": []
+      }
+    ]
+    """
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data(legacyJSON.utf8).write(to: file)
+
+    let loaded = try TaskFileStore(fileURL: file).load()
+    #expect(loaded.count == 1)
+    #expect(loaded[0].id == id)
+    #expect(loaded[0].parentTaskID == nil)
+    #expect(loaded[0].previousTaskID == nil)
+}
+
+@Test func roundTripPreservesParentAndPreviousTaskIDs() throws {
+    let (dir, file) = makeTempFileURL()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let parentID = UUID()
+    let prevID = UUID()
+    let item = TaskItem(
+        title: "Подзадача-продолжение",
+        assignee: "ЮНУ",
+        status: .inProgress,
+        createdAt: base,
+        parentTaskID: parentID,
+        previousTaskID: prevID
+    )
+
+    let store = TaskFileStore(fileURL: file)
+    try store.save([item])
+    let loaded = try store.load()
+    #expect(loaded == [item])
+    #expect(loaded[0].parentTaskID == parentID)
+    #expect(loaded[0].previousTaskID == prevID)
+}

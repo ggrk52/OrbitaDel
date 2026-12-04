@@ -63,6 +63,8 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
     public var lastNotifiedAt: Date?
     public var completedAt: Date?
     public var updates: [TaskUpdateEntry]
+    public var parentTaskID: UUID?
+    public var previousTaskID: UUID?
 
     public init(
         id: UUID = UUID(),
@@ -74,7 +76,9 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         lastUpdatedAt: Date? = nil,
         lastNotifiedAt: Date? = nil,
         completedAt: Date? = nil,
-        updates: [TaskUpdateEntry] = []
+        updates: [TaskUpdateEntry] = [],
+        parentTaskID: UUID? = nil,
+        previousTaskID: UUID? = nil
     ) {
         self.id = id
         self.title = title
@@ -86,6 +90,8 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         self.lastNotifiedAt = lastNotifiedAt
         self.completedAt = completedAt
         self.updates = updates
+        self.parentTaskID = parentTaskID
+        self.previousTaskID = previousTaskID
     }
 
     public func silenceDuration(at now: Date) -> TimeInterval {
@@ -130,6 +136,38 @@ public enum TaskFilter: String, CaseIterable, Identifiable, Sendable {
         case .blocked: return "Зависла"
         case .done: return "Выполнено"
         }
+    }
+}
+
+public struct VisibleTaskRow: Identifiable, Equatable, Sendable {
+    public var id: UUID { task.id }
+    public let task: TaskItem
+    public let depth: Int
+    public let parentTitle: String?
+    public let subtaskCount: Int
+    public let openSubtaskCount: Int
+    public let hasVisibleChildren: Bool
+    public let previousTitle: String?
+    public let continuationCount: Int
+
+    public init(
+        task: TaskItem,
+        depth: Int,
+        parentTitle: String?,
+        subtaskCount: Int,
+        openSubtaskCount: Int,
+        hasVisibleChildren: Bool,
+        previousTitle: String?,
+        continuationCount: Int
+    ) {
+        self.task = task
+        self.depth = depth
+        self.parentTitle = parentTitle
+        self.subtaskCount = subtaskCount
+        self.openSubtaskCount = openSubtaskCount
+        self.hasVisibleChildren = hasVisibleChildren
+        self.previousTitle = previousTitle
+        self.continuationCount = continuationCount
     }
 }
 
