@@ -401,3 +401,55 @@ private func makeStore(
     let pending = await client.pendingRequestIdentifiers()
     #expect(pending == [NotificationScheduler.nagIdentifier(for: child.id)])
 }
+
+@Test @MainActor func pulseMetricsAndStatusColumnTasks() async {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let overdueWaiting = TaskItem(
+        title: "ЮНУ API",
+        assignee: "ЮНУ",
+        status: .waiting,
+        createdAt: now.addingTimeInterval(-5 * 3600),
+        lastUpdatedAt: now.addingTimeInterval(-5 * 3600)
+    )
+    let freshInProgress = TaskItem(
+        title: "Логи",
+        assignee: "Бэк",
+        status: .inProgress,
+        createdAt: now.addingTimeInterval(-3 * 3600),
+        lastUpdatedAt: now.addingTimeInterval(-3 * 3600)
+    )
+    let newerWaiting = TaskItem(
+        title: "Тест",
+        assignee: "ЮНУ",
+        status: .waiting,
+        createdAt: now.addingTimeInterval(-1800),
+        lastUpdatedAt: now.addingTimeInterval(-1800)
+    )
+    let doneTask = TaskItem(
+        title: "Готово",
+        assignee: "ЮНУ",
+        status: .done,
+        createdAt: now.addingTimeInterval(-10 * 3600),
+        lastUpdatedAt: now,
+        completedAt: now
+    )
+
+    let (store, _, _, _) = makeStore(
+        stored: [newerWaiting, doneTask, freshInProgress, overdueWaiting],
+        start: now
+    )
+    await store.loadAndReconcile()
+
+    #expect(store.activeCount == 3)
+    #expect(store.soonestRemainingSeconds == 3600)
+    #expect(store.tasks(for: .waiting).map(\.id) == [overdueWaiting.id, newerWaiting.id])
+
+    store.selectedFilter = .overdue
+    #expect(store.tasks(for: .waiting).map(\.id) == [overdueWaiting.id])
+    #expect(store.tasks(for: .inProgress).isEmpty)
+
+    store.selectedFilter = .active
+    store.selectedAssignee = "ЮНУ"
+    #expect(store.tasks(for: .inProgress).isEmpty)
+    #expect(store.tasks(for: .waiting).map(\.id) == [overdueWaiting.id, newerWaiting.id])
+}

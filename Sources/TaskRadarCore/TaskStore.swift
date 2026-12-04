@@ -34,6 +34,52 @@ public final class TaskStore {
         tasks.count { $0.isOverdue(at: now) }
     }
 
+    public var activeCount: Int {
+        tasks.count { $0.status.isActive }
+    }
+
+    public var soonestRemainingSeconds: TimeInterval? {
+        tasks
+            .filter { $0.status.isActive && !$0.isOverdue(at: now) }
+            .map { max(0, nagIntervalSeconds - $0.silenceDuration(at: now)) }
+            .min()
+    }
+
+    public func tasks(for status: TaskStatus) -> [TaskItem] {
+        tasks
+            .filter { task in
+                guard task.status == status else { return false }
+                if selectedFilter == .overdue && !task.isOverdue(at: now) {
+                    return false
+                }
+                return matchesAssigneeAndSearch(task)
+            }
+            .sorted { lhs, rhs in
+                if lhs.lastUpdatedAt != rhs.lastUpdatedAt {
+                    return lhs.lastUpdatedAt < rhs.lastUpdatedAt
+                }
+                return lhs.createdAt < rhs.createdAt
+            }
+    }
+
+    private func matchesAssigneeAndSearch(_ task: TaskItem) -> Bool {
+        if let selectedAssignee, !selectedAssignee.isEmpty {
+            guard task.assignee.localizedCaseInsensitiveCompare(selectedAssignee) == .orderedSame else {
+                return false
+            }
+        }
+
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty {
+            let inTitle = task.title.localizedCaseInsensitiveContains(query)
+            let inAssignee = task.assignee.localizedCaseInsensitiveContains(query)
+            let inProject = task.project.localizedCaseInsensitiveContains(query)
+            guard inTitle || inAssignee || inProject else { return false }
+        }
+
+        return true
+    }
+
     public var distinctAssignees: [String] {
         let names = Set(
             tasks
@@ -44,8 +90,6 @@ public final class TaskStore {
     }
 
     public var filteredTasks: [TaskItem] {
-        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-
         let matching = tasks.filter { task in
             let matchesFilter: Bool
             switch selectedFilter {
@@ -61,21 +105,7 @@ public final class TaskStore {
                 matchesFilter = task.status == .done
             }
             guard matchesFilter else { return false }
-
-            if let selectedAssignee, !selectedAssignee.isEmpty {
-                guard task.assignee.localizedCaseInsensitiveCompare(selectedAssignee) == .orderedSame else {
-                    return false
-                }
-            }
-
-            if !query.isEmpty {
-                let inTitle = task.title.localizedCaseInsensitiveContains(query)
-                let inAssignee = task.assignee.localizedCaseInsensitiveContains(query)
-                let inProject = task.project.localizedCaseInsensitiveContains(query)
-                guard inTitle || inAssignee || inProject else { return false }
-            }
-
-            return true
+            return matchesAssigneeAndSearch(task)
         }
 
         if selectedFilter == .done {
