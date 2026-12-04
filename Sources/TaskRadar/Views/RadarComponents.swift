@@ -113,8 +113,8 @@ struct PingProgressRing: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulseActive = false
-    @State private var rippleTrigger = false
-    @State private var previousUpdatedAt: Date?
+    @State private var rippleProgress: CGFloat = 0
+    @State private var rippleVisible = false
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -144,23 +144,23 @@ struct PingProgressRing: View {
             } else {
                 if isOverdue && !reduceMotion {
                     Circle()
-                        .stroke(color.opacity(pulseActive ? 0.05 : 0.42), lineWidth: 1.5)
+                        .stroke(color.opacity(pulseActive ? 0.04 : 0.45), lineWidth: 1.5)
                         .frame(width: size, height: size)
-                        .scaleEffect(pulseActive ? 1.48 : 0.98)
+                        .scaleEffect(pulseActive ? 1.52 : 0.98)
                         .animation(
                             .easeOut(duration: 2.2).repeatForever(autoreverses: false),
                             value: pulseActive
                         )
                         .onAppear { pulseActive = true }
+                        .onDisappear { pulseActive = false }
                 }
 
-                if rippleTrigger && !reduceMotion {
+                if rippleVisible && !reduceMotion {
                     Circle()
-                        .stroke(palette.activeBlue.opacity(0.65), lineWidth: 1.8)
+                        .stroke(invertedOnSelection ? Color.white : palette.activeBlue, lineWidth: 1.8)
                         .frame(width: size, height: size)
-                        .scaleEffect(1.65)
-                        .opacity(0)
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                        .scaleEffect(0.85 + rippleProgress * 0.85)
+                        .opacity(Double(1.0 - rippleProgress) * 0.7)
                 }
 
                 Circle()
@@ -182,16 +182,16 @@ struct PingProgressRing: View {
             }
         }
         .frame(width: size, height: size)
-        .onAppear {
-            previousUpdatedAt = task.lastUpdatedAt
-        }
         .onChange(of: task.lastUpdatedAt) { oldVal, newVal in
             guard newVal > oldVal, !reduceMotion else { return }
-            withAnimation(.easeOut(duration: 0.42)) {
-                rippleTrigger = true
+            rippleProgress = 0
+            rippleVisible = true
+            withAnimation(.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.45)) {
+                rippleProgress = 1
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                rippleTrigger = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) {
+                rippleVisible = false
+                rippleProgress = 0
             }
         }
     }
