@@ -1,6 +1,13 @@
 import SwiftUI
 import TaskRadarCore
 
+private struct PendingDoneConfirmation: Identifiable {
+    let id = UUID()
+    let task: TaskItem
+    let note: String?
+    let openSubtaskCount: Int
+}
+
 struct MainWindowView: View {
     @Bindable var store: TaskStore
     @State private var showingNewTaskSheet = false
@@ -8,6 +15,8 @@ struct MainWindowView: View {
     @State private var newAssignee = ""
     @State private var newProject = ""
     @State private var newStatus: TaskStatus = .waiting
+    @State private var collapsedParentIDs: Set<UUID> = []
+    @State private var pendingDoneConfirmation: PendingDoneConfirmation?
 
     var body: some View {
         NavigationSplitView {
@@ -15,10 +24,10 @@ struct MainWindowView: View {
                 .navigationSplitViewColumnWidth(min: 190, ideal: 215, max: 260)
         } content: {
             taskListColumn
-                .navigationSplitViewColumnWidth(min: 340, ideal: 440)
+                .navigationSplitViewColumnWidth(min: 360, ideal: 460)
         } detail: {
             detailColumn
-                .navigationSplitViewColumnWidth(min: 320, ideal: 380)
+                .navigationSplitViewColumnWidth(min: 340, ideal: 400)
         }
         .searchable(text: $store.searchQuery, placement: .toolbar, prompt: "Поиск по задаче, ответственному, проекту")
         .toolbar {
@@ -34,7 +43,68 @@ struct MainWindowView: View {
         .sheet(isPresented: $showingNewTaskSheet) {
             newTaskSheet
         }
-        .frame(minWidth: 900, minHeight: 560)
+        .confirmationDialog(
+            "У задачи есть незакрытые подзадачи",
+            isPresented: Binding(
+                get: { pendingDoneConfirmation != nil },
+                set: { if !$0 { pendingDoneConfirmation = nil } }
+            ),
+            presenting: pendingDoneConfirmation
+        ) { req in
+            Button("Закрыть только эту задачу") {
+                pendingDoneConfirmation = nil
+                Task { await store.updateStatus(taskID: req.task.id, status: .done, note: req.note, includeSubtasks: false) }
+            }
+            Button("Закрыть вместе с подзадачами (\(req.openSubtaskCount))", role: .destructive) {
+                pendingDoneConfirmation = nil
+                Task { await store.updateStatus(taskID: req.task.id, status: .done, note: req.note, includeSubtasks: true) }
+            }
+            Button("Отмена", role: .cancel) {
+                pendingDoneConfirmation = nil
+            }
+        } message: { req in
+            Text("У задачи «\(req.task.title)» ещё открыто подзадач: \(req.openSubtaskCount). Закрыть только её или сразу все подзадачи?")
+        }
+        .frame(minWidth: 940, minHeight: 580)
+    }
+
+    private func requestStatusChange(for task: TaskItem, status: TaskStatus, note: String? = nil) {
+        if status == .done && task.status.isActive {
+            let openCount = store.openSubtaskCount(of: task.id)
+            if openCount > 0 {
+                pendingDoneConfirmation = PendingDoneConfirmation(
+                    task: task,
+                    note: note,
+                    openSubtaskCount: openCount
+                )
+                return
+            }
+        }
+        Task {
+            await store.updateStatus(taskID: task.id, status: status, note: note)
+        }
+    }
+
+    private func navigateToTask(_ target: TaskItem) {
+        if target.status == .done {
+            store.selectedFilter = .done
+        } else if store.selectedFilter == .done || !store.filteredTasks.contains(where: { $0.id == target.id }) {
+            store.selectedFilter = .active
+        }
+
+        if let selectedAssignee = store.selectedAssignee,
+           target.assignee.localizedCaseInsensitiveCompare(selectedAssignee) != .orderedSame {
+            store.selectedAssignee = nil
+        }
+
+        var cursor = target.parentTaskID
+        var visited: Set<UUID> = []
+        while let pid = cursor, visited.insert(pid).inserted {
+            collapsedParentIDs.remove(pid)
+            cursor = store.tasks.first(where: { $0.id == pid })?.parentTaskID
+        }
+
+        store.selectedTaskID = target.id
     }
 
     private var sidebar: some View {
@@ -135,8 +205,8 @@ struct MainWindowView: View {
                 .background(Color.orange.opacity(0.12))
             }
 
-            let items = store.filteredTasks
-            if items.isEmpty {
+            let rows = store.visibleTreeRows(collapsedParentIDs: collapsedParentIDs)
+            if rows.isEmpty {
                 ContentUnavailableView {
                     Label("Нет задач", systemImage: "tray")
                 } description: {
@@ -150,21 +220,29 @@ struct MainWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $store.selectedTaskID) {
-                    ForEach(items) { task in
+                    ForEach(rows) { row in
                         TaskRowView(
-                            task: task,
+                            row: row,
                             now: store.now,
+                            isCollapsed: collapsedParentIDs.contains(row.task.id),
+                            onToggleCollapse: {
+                                if collapsedParentIDs.contains(row.task.id) {
+                                    collapsedParentIDs.remove(row.task.id)
+                                } else {
+                                    collapsedParentIDs.insert(row.task.id)
+                                }
+                            },
                             onSelectStatus: { newStatus in
-                                Task { await store.updateStatus(taskID: task.id, status: newStatus) }
+                                requestStatusChange(for: row.task, status: newStatus)
                             },
                             onPing: {
-                                Task { await store.recordPing(taskID: task.id) }
+                                Task { await store.recordPing(taskID: row.task.id) }
                             },
                             onMarkDone: {
-                                Task { await store.updateStatus(taskID: task.id, status: .done) }
+                                requestStatusChange(for: row.task, status: .done)
                             }
                         )
-                        .tag(task.id)
+                        .tag(row.task.id)
                     }
                 }
                 .listStyle(.inset)
@@ -177,13 +255,22 @@ struct MainWindowView: View {
     private var detailColumn: some View {
         if let selectedID = store.selectedTaskID,
            let task = store.tasks.first(where: { $0.id == selectedID }) {
-            TaskDetailInspectorView(store: store, task: task)
-                .id(task.id)
+            TaskDetailInspectorView(
+                store: store,
+                task: task,
+                onRequestStatusChange: { newStatus, note in
+                    requestStatusChange(for: task, status: newStatus, note: note)
+                },
+                onNavigateToTask: { target in
+                    navigateToTask(target)
+                }
+            )
+            .id(task.id)
         } else {
             ContentUnavailableView(
                 "Выберите задачу",
                 systemImage: "checklist",
-                description: Text("Здесь будет статус пинга, заметки и история обновлений.")
+                description: Text("Здесь будет статус пинга, подзадачи, цепочка продолжений и история.")
             )
         }
     }
@@ -277,9 +364,16 @@ struct MainWindowView: View {
     }
 }
 
+private enum InlineRelationComposer {
+    case subtask
+    case continuation
+}
+
 private struct TaskDetailInspectorView: View {
     @Bindable var store: TaskStore
     let task: TaskItem
+    let onRequestStatusChange: (TaskStatus, String?) -> Void
+    let onNavigateToTask: (TaskItem) -> Void
 
     @State private var titleDraft: String
     @State private var assigneeDraft: String
@@ -287,9 +381,20 @@ private struct TaskDetailInspectorView: View {
     @State private var pingNote = ""
     @State private var confirmDelete = false
 
-    init(store: TaskStore, task: TaskItem) {
+    @State private var relationComposer: InlineRelationComposer?
+    @State private var relationTitle = ""
+    @State private var relationAssignee = ""
+
+    init(
+        store: TaskStore,
+        task: TaskItem,
+        onRequestStatusChange: @escaping (TaskStatus, String?) -> Void,
+        onNavigateToTask: @escaping (TaskItem) -> Void
+    ) {
         self.store = store
         self.task = task
+        self.onRequestStatusChange = onRequestStatusChange
+        self.onNavigateToTask = onNavigateToTask
         _titleDraft = State(initialValue: task.title)
         _assigneeDraft = State(initialValue: task.assignee)
         _projectDraft = State(initialValue: task.project)
@@ -297,6 +402,38 @@ private struct TaskDetailInspectorView: View {
 
     private var hasUnsavedDetails: Bool {
         titleDraft != task.title || assigneeDraft != task.assignee || projectDraft != task.project
+    }
+
+    private var subtasks: [TaskItem] {
+        store.subtasks(of: task.id)
+    }
+
+    private var continuations: [TaskItem] {
+        store.continuations(of: task.id)
+    }
+
+    private var parentCandidates: [TaskItem] {
+        store.tasks.filter { candidate in
+            candidate.id != task.id &&
+            candidate.id != task.parentTaskID &&
+            store.canSetParent(candidate.id, for: task.id)
+        }
+    }
+
+    private var continuationCandidates: [TaskItem] {
+        store.tasks.filter { candidate in
+            candidate.id != task.id &&
+            candidate.previousTaskID != task.id &&
+            store.canLinkContinuation(candidate.id, after: task.id)
+        }
+    }
+
+    private var previousCandidates: [TaskItem] {
+        store.tasks.filter { candidate in
+            candidate.id != task.id &&
+            candidate.id != task.previousTaskID &&
+            store.canLinkContinuation(task.id, after: candidate.id)
+        }
     }
 
     var body: some View {
@@ -338,7 +475,8 @@ private struct TaskDetailInspectorView: View {
                         Picker("Статус", selection: Binding(
                             get: { task.status },
                             set: { newStatus in
-                                Task { await store.updateStatus(taskID: task.id, status: newStatus) }
+                                guard newStatus != task.status else { return }
+                                onRequestStatusChange(newStatus, nil)
                             }
                         )) {
                             ForEach(TaskStatus.allCases) { status in
@@ -389,18 +527,16 @@ private struct TaskDetailInspectorView: View {
                             Button("Выполнено") {
                                 let note = pingNote
                                 pingNote = ""
-                                Task {
-                                    await store.updateStatus(
-                                        taskID: task.id,
-                                        status: .done,
-                                        note: note.isEmpty ? nil : note
-                                    )
-                                }
+                                onRequestStatusChange(.done, note.isEmpty ? nil : note)
                             }
                             .buttonStyle(.bordered)
                         }
                     }
                 }
+
+                Divider()
+
+                relationsSection
 
                 Divider()
 
@@ -448,6 +584,211 @@ private struct TaskDetailInspectorView: View {
                 Task { await store.deleteTask(taskID: task.id) }
             }
             Button("Отмена", role: .cancel) {}
+        }
+    }
+
+    private var relationsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Подзадачи и цепочка продолжений")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                Button {
+                    relationTitle = ""
+                    relationAssignee = task.assignee
+                    relationComposer = (relationComposer == .subtask) ? nil : .subtask
+                } label: {
+                    Label("+ Подзадача", systemImage: "list.bullet.indent")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button {
+                    relationTitle = ""
+                    relationAssignee = task.assignee
+                    relationComposer = (relationComposer == .continuation) ? nil : .continuation
+                } label: {
+                    Label("+ Продолжение", systemImage: "arrow.right.circle")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Menu("Связать…") {
+                    if !continuationCandidates.isEmpty {
+                        Menu("Связать продолжением задачу…") {
+                            ForEach(continuationCandidates) { candidate in
+                                Button(candidate.title) {
+                                    Task { await store.linkContinuation(candidate.id, after: task.id) }
+                                }
+                            }
+                        }
+                    }
+
+                    if !previousCandidates.isEmpty {
+                        Menu("Сделать продолжением задачи…") {
+                            ForEach(previousCandidates) { candidate in
+                                Button(candidate.title) {
+                                    Task { await store.linkContinuation(task.id, after: candidate.id) }
+                                }
+                            }
+                        }
+                    }
+
+                    if !parentCandidates.isEmpty {
+                        Menu("Сделать подзадачей для…") {
+                            ForEach(parentCandidates) { candidate in
+                                Button(candidate.title) {
+                                    Task { await store.setParent(candidate.id, for: task.id) }
+                                }
+                            }
+                        }
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(continuationCandidates.isEmpty && previousCandidates.isEmpty && parentCandidates.isEmpty)
+            }
+
+            if let composer = relationComposer {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(composer == .subtask ? "Новая подзадача" : "Новое продолжение")
+                        .font(.caption.weight(.semibold))
+
+                    TextField(
+                        composer == .subtask ? "Что сделать в подзадаче…" : "Что делаем следующим этапом…",
+                        text: $relationTitle
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { submitRelationComposer(composer) }
+
+                    HStack {
+                        TextField("Кого пинать", text: $relationAssignee)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { submitRelationComposer(composer) }
+
+                        Button("Создать") {
+                            submitRelationComposer(composer)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(relationTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        Button("Отмена") {
+                            relationComposer = nil
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
+
+            if let parent = store.parentTask(of: task) {
+                relationLinkRow(
+                    prefix: "Родитель:",
+                    target: parent,
+                    onUnlink: { Task { await store.setParent(nil, for: task.id) } }
+                )
+            }
+
+            if let previous = store.previousTask(of: task) {
+                relationLinkRow(
+                    prefix: "После:",
+                    target: previous,
+                    onUnlink: { Task { await store.linkContinuation(task.id, after: nil) } }
+                )
+            }
+
+            if !subtasks.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Подзадачи (\(store.openSubtaskCount(of: task.id))/\(subtasks.count) откр.)")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    ForEach(subtasks) { child in
+                        relationLinkRow(
+                            prefix: child.status == .done ? "✓" : "•",
+                            target: child,
+                            onUnlink: { Task { await store.setParent(nil, for: child.id) } }
+                        )
+                    }
+                }
+            }
+
+            if !continuations.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Продолжения (\(continuations.count))")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    ForEach(continuations) { next in
+                        relationLinkRow(
+                            prefix: "→",
+                            target: next,
+                            onUnlink: { Task { await store.linkContinuation(next.id, after: nil) } }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func relationLinkRow(prefix: String, target: TaskItem, onUnlink: @escaping () -> Void) -> some View {
+        HStack(spacing: 6) {
+            Text(prefix)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Button {
+                onNavigateToTask(target)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(target.title)
+                        .lineLimit(1)
+                        .strikethrough(target.status == .done, color: .secondary)
+                    if !target.assignee.isEmpty {
+                        Text("(\(target.assignee))")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.callout)
+            }
+            .buttonStyle(.link)
+
+            Spacer()
+
+            Text(target.status.displayName)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+
+            Button {
+                onUnlink()
+            } label: {
+                Image(systemName: "xmark.circle")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Отвязать связь")
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func submitRelationComposer(_ composer: InlineRelationComposer) {
+        let title = relationTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        let assignee = relationAssignee
+        relationTitle = ""
+        relationComposer = nil
+
+        Task {
+            switch composer {
+            case .subtask:
+                _ = await store.createSubtask(parentID: task.id, title: title, assignee: assignee, status: .waiting)
+            case .continuation:
+                _ = await store.createContinuation(from: task.id, title: title, assignee: assignee, status: .waiting)
+            }
         }
     }
 

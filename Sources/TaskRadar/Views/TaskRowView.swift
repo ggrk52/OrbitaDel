@@ -2,11 +2,15 @@ import SwiftUI
 import TaskRadarCore
 
 struct TaskRowView: View {
-    let task: TaskItem
+    let row: VisibleTaskRow
     let now: Date
+    let isCollapsed: Bool
+    let onToggleCollapse: () -> Void
     let onSelectStatus: (TaskStatus) -> Void
     let onPing: () -> Void
     let onMarkDone: () -> Void
+
+    private var task: TaskItem { row.task }
 
     private var silence: TimeInterval {
         task.silenceDuration(at: now)
@@ -34,8 +38,34 @@ struct TaskRowView: View {
         return "До пинга \(formatDurationRu(remaining))"
     }
 
+    private var hasRelationBadges: Bool {
+        (row.depth == 0 && row.parentTitle != nil)
+            || row.subtaskCount > 0
+            || row.previousTitle != nil
+            || row.continuationCount > 0
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
+            if row.hasVisibleChildren {
+                Button {
+                    onToggleCollapse()
+                } label: {
+                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 14, height: 18)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            } else if row.depth > 0 {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 14, height: 18)
+                    .padding(.top, 2)
+            }
+
             Image(systemName: task.status == .done ? "checkmark.circle.fill" : (isOverdue ? "exclamationmark.circle.fill" : "circle.fill"))
                 .font(.system(size: task.status == .done || isOverdue ? 14 : 9))
                 .foregroundStyle(urgencyColor)
@@ -114,6 +144,27 @@ struct TaskRowView: View {
                     }
                 }
 
+                if hasRelationBadges {
+                    HStack(spacing: 8) {
+                        if row.depth == 0, let parentTitle = row.parentTitle {
+                            Label("Подзадача: \(parentTitle)", systemImage: "arrow.up.left")
+                                .lineLimit(1)
+                        }
+                        if row.subtaskCount > 0 {
+                            Label("Подзадачи: \(row.openSubtaskCount)/\(row.subtaskCount) откр.", systemImage: "list.bullet.indent")
+                        }
+                        if let previousTitle = row.previousTitle {
+                            Label("После: \(previousTitle)", systemImage: "arrow.left")
+                                .lineLimit(1)
+                        }
+                        if row.continuationCount > 0 {
+                            Label("Продолжение: \(row.continuationCount)", systemImage: "arrow.right")
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                }
+
                 if let lastUpdate = task.updates.last {
                     Text(lastUpdate.summary)
                         .font(.caption)
@@ -122,6 +173,7 @@ struct TaskRowView: View {
                 }
             }
         }
+        .padding(.leading, CGFloat(row.depth) * 18)
         .padding(.vertical, 4)
     }
 
