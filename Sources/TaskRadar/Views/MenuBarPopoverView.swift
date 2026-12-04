@@ -9,6 +9,7 @@ struct MenuBarPopoverView: View {
 
     @State private var quickTitle = ""
     @State private var quickAssignee = ""
+    @State private var pendingDonePrompt: (task: TaskItem, openCount: Int)?
 
     private var topActiveTasks: [TaskItem] {
         store.tasks
@@ -103,7 +104,12 @@ struct MenuBarPopoverView: View {
                             .controlSize(.mini)
 
                             Button {
-                                Task { await store.updateStatus(taskID: task.id, status: .done) }
+                                let openCount = store.openSubtaskCount(of: task.id)
+                                if openCount > 0 {
+                                    pendingDonePrompt = (task, openCount)
+                                } else {
+                                    Task { await store.updateStatus(taskID: task.id, status: .done) }
+                                }
                             } label: {
                                 Image(systemName: "checkmark")
                             }
@@ -112,6 +118,42 @@ struct MenuBarPopoverView: View {
                         }
                     }
                 }
+            }
+
+            if let prompt = pendingDonePrompt {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("У «\(prompt.task.title)» ещё открыто подзадач: \(prompt.openCount)")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(2)
+
+                    HStack(spacing: 6) {
+                        Button("Только эту") {
+                            let id = prompt.task.id
+                            pendingDonePrompt = nil
+                            Task { await store.updateStatus(taskID: id, status: .done, includeSubtasks: false) }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+
+                        Button("С подзадачами (\(prompt.openCount))") {
+                            let id = prompt.task.id
+                            pendingDonePrompt = nil
+                            Task { await store.updateStatus(taskID: id, status: .done, includeSubtasks: true) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.mini)
+
+                        Spacer()
+
+                        Button("Отмена") {
+                            pendingDonePrompt = nil
+                        }
+                        .buttonStyle(.borderless)
+                        .controlSize(.mini)
+                    }
+                }
+                .padding(8)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
             }
 
             Divider()

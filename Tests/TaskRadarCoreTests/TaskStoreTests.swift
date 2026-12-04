@@ -367,3 +367,37 @@ private func makeStore(
     #expect(overdueRows[0].depth == 0)
     #expect(overdueRows[0].parentTitle == "Разобраться с ЮНУ")
 }
+
+@Test @MainActor func visibleTreeRowsDirectSubtaskCountsMatchNestedHierarchy() async {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let (store, _, _, _) = makeStore(start: now)
+    await store.loadAndReconcile()
+
+    let parent = try! #require(await store.addTask(title: "Parent", status: .waiting))
+    let child = try! #require(await store.createSubtask(parentID: parent.id, title: "Child"))
+    _ = try! #require(await store.createSubtask(parentID: child.id, title: "Grandchild"))
+
+    let rows = store.visibleTreeRows(collapsedParentIDs: [])
+    let parentRow = try! #require(rows.first { $0.task.id == parent.id })
+    // Direct child count is 1, so openSubtaskCount on the row badge must be <= subtaskCount (1/1, not 2/1).
+    #expect(parentRow.subtaskCount == 1)
+    #expect(parentRow.openSubtaskCount == 1)
+    // Cascade prompt still reports all 2 open descendants.
+    #expect(store.openSubtaskCount(of: parent.id) == 2)
+}
+
+@Test @MainActor func singleTaskCompletionKeepsSubtasksOpenAndScheduled() async {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let (store, _, client, _) = makeStore(start: now)
+    await store.loadAndReconcile()
+
+    let parent = try! #require(await store.addTask(title: "Parent", status: .waiting))
+    let child = try! #require(await store.createSubtask(parentID: parent.id, title: "Child"))
+
+    await store.updateStatus(taskID: parent.id, status: .done, includeSubtasks: false)
+
+    #expect(store.tasks.first { $0.id == parent.id }?.status == .done)
+    #expect(store.tasks.first { $0.id == child.id }?.status == .waiting)
+    let pending = await client.pendingRequestIdentifiers()
+    #expect(pending == [NotificationScheduler.nagIdentifier(for: child.id)])
+}

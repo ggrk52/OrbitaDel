@@ -86,15 +86,40 @@ struct MainWindowView: View {
     }
 
     private func navigateToTask(_ target: TaskItem) {
-        if target.status == .done {
-            store.selectedFilter = .done
-        } else if store.selectedFilter == .done || !store.filteredTasks.contains(where: { $0.id == target.id }) {
-            store.selectedFilter = .active
-        }
-
         if let selectedAssignee = store.selectedAssignee,
            target.assignee.localizedCaseInsensitiveCompare(selectedAssignee) != .orderedSame {
             store.selectedAssignee = nil
+        }
+
+        let trimmedQuery = store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedQuery.isEmpty {
+            let matchesQuery = target.title.localizedCaseInsensitiveContains(trimmedQuery)
+                || target.assignee.localizedCaseInsensitiveContains(trimmedQuery)
+                || target.project.localizedCaseInsensitiveContains(trimmedQuery)
+            if !matchesQuery {
+                store.searchQuery = ""
+            }
+        }
+
+        if target.status == .done {
+            store.selectedFilter = .done
+        } else {
+            let visibleUnderCurrentFilter: Bool
+            switch store.selectedFilter {
+            case .overdue:
+                visibleUnderCurrentFilter = target.isOverdue(at: store.now)
+            case .active:
+                visibleUnderCurrentFilter = target.status.isActive
+            case .waiting:
+                visibleUnderCurrentFilter = target.status == .waiting
+            case .blocked:
+                visibleUnderCurrentFilter = target.status == .blocked
+            case .done:
+                visibleUnderCurrentFilter = false
+            }
+            if !visibleUnderCurrentFilter {
+                store.selectedFilter = .active
+            }
         }
 
         var cursor = target.parentTaskID
@@ -703,7 +728,8 @@ private struct TaskDetailInspectorView: View {
 
             if !subtasks.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Подзадачи (\(store.openSubtaskCount(of: task.id))/\(subtasks.count) откр.)")
+                    let directOpenCount = subtasks.count { $0.status.isActive }
+                    Text("Подзадачи (\(directOpenCount)/\(subtasks.count) откр.)")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
 

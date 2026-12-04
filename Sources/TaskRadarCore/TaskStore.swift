@@ -186,7 +186,7 @@ public final class TaskStore {
             guard visited.insert(task.id).inserted else { return }
             let directChildren = childrenByParent[task.id] ?? []
             let allSubtasks = subtasks(of: task.id)
-            let openCount = openSubtaskCount(of: task.id)
+            let openCount = allSubtasks.count { $0.status.isActive }
             let parentTitle = task.parentTaskID.flatMap { allByID[$0]?.title }
             let previousTitle = task.previousTaskID.flatMap { allByID[$0]?.title }
             let contCount = continuations(of: task.id).count
