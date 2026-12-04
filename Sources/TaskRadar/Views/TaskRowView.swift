@@ -10,22 +10,12 @@ struct TaskRowView: View {
     let onPing: () -> Void
     let onMarkDone: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
+
     private var task: TaskItem { row.task }
-
-    private var silence: TimeInterval {
-        task.silenceDuration(at: now)
-    }
-
-    private var isOverdue: Bool {
-        task.isOverdue(at: now)
-    }
-
-    private var urgencyColor: Color {
-        if !task.status.isActive { return .green }
-        if isOverdue { return .red }
-        if nagIntervalSeconds - silence <= 3600 { return .orange }
-        return .blue
-    }
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+    private var silence: TimeInterval { task.silenceDuration(at: now) }
+    private var isOverdue: Bool { task.isOverdue(at: now) }
 
     private var timerText: String {
         if !task.status.isActive {
@@ -46,7 +36,7 @@ struct TaskRowView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: 9) {
             if row.hasVisibleChildren {
                 Button {
                     onToggleCollapse()
@@ -54,26 +44,24 @@ struct TaskRowView: View {
                     Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 14, height: 18)
+                        .frame(width: 18, height: 20)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 2)
+                .padding(.top, 1)
             } else if row.depth > 0 {
                 Image(systemName: "arrow.turn.down.right")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                    .frame(width: 14, height: 18)
-                    .padding(.top, 2)
+                    .frame(width: 18, height: 20)
+                    .padding(.top, 1)
             }
 
-            Image(systemName: task.status == .done ? "checkmark.circle.fill" : (isOverdue ? "exclamationmark.circle.fill" : "circle.fill"))
-                .font(.system(size: task.status == .done || isOverdue ? 14 : 9))
-                .foregroundStyle(urgencyColor)
-                .frame(width: 16, height: 18)
+            PingProgressRing(task: task, now: now, size: 17)
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(task.title)
                         .font(.headline)
                         .lineLimit(2)
@@ -85,25 +73,21 @@ struct TaskRowView: View {
                     Text(timerText)
                         .font(.caption.monospacedDigit())
                         .fontWeight(isOverdue ? .semibold : .regular)
-                        .foregroundStyle(isOverdue ? .red : .secondary)
+                        .foregroundStyle(isOverdue ? RadarPalette.urgentRed : .secondary)
                 }
 
                 HStack(spacing: 6) {
                     if !task.assignee.isEmpty {
-                        Label(task.assignee, systemImage: "person.fill")
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.12), in: Capsule())
-                            .foregroundStyle(Color.accentColor)
+                        AssigneeAvatarPill(name: task.assignee, compact: true)
                     }
 
                     if !task.project.isEmpty {
                         Text(task.project)
-                            .font(.caption)
+                            .font(.caption2)
+                            .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.secondary.opacity(0.12), in: Capsule())
+                            .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
                             .foregroundStyle(.secondary)
                     }
 
@@ -114,12 +98,18 @@ struct TaskRowView: View {
                             }
                         }
                     } label: {
-                        Text(task.status.displayName)
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(statusBackground(task.status), in: Capsule())
-                            .foregroundStyle(statusForeground(task.status))
+                        let statusColor = RadarPalette.statusColor(for: task.status)
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(statusColor)
+                                .frame(width: 5, height: 5)
+                            Text(task.status.displayName)
+                                .font(.caption2.weight(.medium))
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(statusColor.opacity(0.14), in: Capsule())
+                        .foregroundStyle(statusColor)
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
@@ -127,19 +117,29 @@ struct TaskRowView: View {
                     Spacer()
 
                     if task.status.isActive {
-                        Button("Пнул") {
+                        Button {
                             onPing()
+                        } label: {
+                            Text("Пнул")
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(RadarPalette.activeBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+                                .foregroundStyle(RadarPalette.activeBlue)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
+                        .buttonStyle(TactileButtonStyle())
 
                         Button {
                             onMarkDone()
                         } label: {
                             Image(systemName: "checkmark")
+                                .font(.caption2.weight(.bold))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
+                        .buttonStyle(TactileButtonStyle())
                         .help("Отметить выполненной")
                     }
                 }
@@ -151,14 +151,18 @@ struct TaskRowView: View {
                                 .lineLimit(1)
                         }
                         if row.subtaskCount > 0 {
-                            Label("Подзадачи: \(row.openSubtaskCount)/\(row.subtaskCount) откр.", systemImage: "list.bullet.indent")
+                            Label("Подзадачи: \(row.openSubtaskCount)/\(row.subtaskCount)", systemImage: "list.bullet.indent")
+                                .lineLimit(1)
+                                .layoutPriority(1)
                         }
                         if let previousTitle = row.previousTitle {
                             Label("После: \(previousTitle)", systemImage: "arrow.left")
                                 .lineLimit(1)
                         }
                         if row.continuationCount > 0 {
-                            Label("Продолжение: \(row.continuationCount)", systemImage: "arrow.right")
+                            Label("Продолжений: \(row.continuationCount)", systemImage: "arrow.right")
+                                .lineLimit(1)
+                                .layoutPriority(1)
                         }
                     }
                     .font(.caption2)
@@ -174,26 +178,6 @@ struct TaskRowView: View {
             }
         }
         .padding(.leading, CGFloat(row.depth) * 18)
-        .padding(.vertical, 4)
-    }
-
-    private func statusBackground(_ status: TaskStatus) -> Color {
-        switch status {
-        case .new: return .blue.opacity(0.12)
-        case .inProgress: return .indigo.opacity(0.12)
-        case .waiting: return .orange.opacity(0.14)
-        case .blocked: return .red.opacity(0.14)
-        case .done: return .green.opacity(0.14)
-        }
-    }
-
-    private func statusForeground(_ status: TaskStatus) -> Color {
-        switch status {
-        case .new: return .blue
-        case .inProgress: return .indigo
-        case .waiting: return .orange
-        case .blocked: return .red
-        case .done: return .green
-        }
+        .padding(.vertical, 5)
     }
 }

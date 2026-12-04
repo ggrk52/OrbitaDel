@@ -24,6 +24,12 @@ final class AppController {
         }
     }
 
+    var appearanceMode: AppAppearanceMode {
+        didSet {
+            UserDefaults.standard.set(appearanceMode.rawValue, forKey: "appearanceMode")
+        }
+    }
+
     private var startTask: Task<Void, Never>?
     private var readyContinuations: [CheckedContinuation<Void, Never>] = []
     private var isReady = false
@@ -51,6 +57,13 @@ final class AppController {
             self.hotKeyPreset = .optionSpace
         }
 
+        if let rawMode = UserDefaults.standard.string(forKey: "appearanceMode"),
+           let mode = AppAppearanceMode(rawValue: rawMode) {
+            self.appearanceMode = mode
+        } else {
+            self.appearanceMode = .system
+        }
+
         client.onPingAction = { [weak self] taskID in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -75,11 +88,12 @@ final class AppController {
         }
 
         appDelegate.setOpenMainWindowAction(openMainWindow)
-        appDelegate.setQuickCaptureBuilder { [store, weak appDelegate] in
+        appDelegate.setQuickCaptureBuilder { [weak self, store, weak appDelegate] in
             AnyView(
                 QuickCapturePanelView(store: store) {
                     appDelegate?.closeQuickCapture()
                 }
+                .preferredColorScheme(self?.appearanceMode.colorScheme)
             )
         }
 
@@ -149,6 +163,7 @@ struct TaskRadarApp: App {
     var body: some Scene {
         Window("TaskRadar", id: "main") {
             MainWindowView(store: controller.store)
+                .preferredColorScheme(controller.appearanceMode.colorScheme)
                 .task {
                     await controller.start(appDelegate: appDelegate) {
                         NSApp.activate(ignoringOtherApps: true)
@@ -156,7 +171,7 @@ struct TaskRadarApp: App {
                     }
                 }
         }
-        .defaultSize(width: 1020, height: 640)
+        .defaultSize(width: 1120, height: 680)
 
         MenuBarExtra {
             MenuBarPopoverView(
@@ -173,6 +188,7 @@ struct TaskRadarApp: App {
                     openSettings()
                 }
             )
+            .preferredColorScheme(controller.appearanceMode.colorScheme)
             .task {
                 await controller.start(appDelegate: appDelegate) {
                     NSApp.activate(ignoringOtherApps: true)
@@ -194,8 +210,10 @@ struct TaskRadarApp: App {
             SettingsView(
                 hotKeyEnabled: $controller.hotKeyEnabled,
                 hotKeyPreset: $controller.hotKeyPreset,
+                appearanceMode: $controller.appearanceMode,
                 notificationClient: controller.notificationClient
             )
+            .preferredColorScheme(controller.appearanceMode.colorScheme)
         }
     }
 }

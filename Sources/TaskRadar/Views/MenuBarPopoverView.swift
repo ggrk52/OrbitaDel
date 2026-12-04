@@ -7,9 +7,12 @@ struct MenuBarPopoverView: View {
     let onOpenQuickCapture: () -> Void
     let onOpenSettings: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var quickTitle = ""
     @State private var quickAssignee = ""
     @State private var pendingDonePrompt: (task: TaskItem, openCount: Int)?
+
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
     private var topActiveTasks: [TaskItem] {
         store.tasks
@@ -26,11 +29,11 @@ struct MenuBarPopoverView: View {
                     .font(.headline)
                 Spacer()
                 if store.overdueCount > 0 {
-                    Text("Пора пнуть: \(store.overdueCount)")
-                        .font(.caption.weight(.semibold))
+                    Text("Горит: \(store.overdueCount)")
+                        .font(.caption.monospacedDigit().weight(.semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Color.red, in: Capsule())
+                        .background(RadarPalette.urgentRed, in: Capsule())
                         .foregroundStyle(.white)
                 } else {
                     Text("Всё под контролем")
@@ -65,43 +68,46 @@ struct MenuBarPopoverView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 14)
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 7) {
                     ForEach(topActiveTasks) { task in
                         let overdue = task.isOverdue(at: store.now)
                         let silence = task.silenceDuration(at: store.now)
 
-                        HStack(alignment: .top, spacing: 8) {
-                            Circle()
-                                .fill(overdue ? Color.red : Color.blue)
-                                .frame(width: 7, height: 7)
-                                .padding(.top, 5)
+                        HStack(alignment: .top, spacing: 9) {
+                            PingProgressRing(task: task, now: store.now, size: 15)
+                                .padding(.top, 2)
 
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(task.title)
                                     .font(.callout.weight(.medium))
                                     .lineLimit(2)
 
                                 HStack(spacing: 6) {
                                     if !task.assignee.isEmpty {
-                                        Text(task.assignee)
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(Color.accentColor)
+                                        AssigneeAvatarPill(name: task.assignee, compact: true)
                                     }
-                                    Text(overdue ? "молчит \(formatDurationRu(silence))" : "до пинга \(formatDurationRu(max(0, nagIntervalSeconds - silence)))")
+                                    Text(overdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(max(0, nagIntervalSeconds - silence)))")
                                         .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(overdue ? .red : .secondary)
+                                        .fontWeight(overdue ? .semibold : .regular)
+                                        .foregroundStyle(overdue ? RadarPalette.urgentRed : .secondary)
                                 }
                             }
 
                             Spacer(minLength: 4)
 
-                            Button("Пнул") {
+                            Button {
                                 Task { await store.recordPing(taskID: task.id) }
+                            } label: {
+                                Text("Пнул")
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(RadarPalette.activeBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+                                    .foregroundStyle(RadarPalette.activeBlue)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
+                            .buttonStyle(TactileButtonStyle())
 
                             Button {
                                 let openCount = store.openSubtaskCount(of: task.id)
@@ -112,10 +118,20 @@ struct MenuBarPopoverView: View {
                                 }
                             } label: {
                                 Image(systemName: "checkmark")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 3)
+                                    .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
+                            .buttonStyle(TactileButtonStyle())
                         }
+                        .padding(7)
+                        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(overdue ? RadarPalette.urgentRed.opacity(0.35) : palette.hairlineBorder, lineWidth: 1)
+                        )
                     }
                 }
             }
@@ -192,7 +208,8 @@ struct MenuBarPopoverView: View {
             }
         }
         .padding(14)
-        .frame(width: 360)
+        .frame(width: 372)
+        .background(palette.canvasBackground)
     }
 
     private func submitQuickTask() {

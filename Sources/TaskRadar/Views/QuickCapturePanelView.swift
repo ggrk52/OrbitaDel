@@ -5,21 +5,27 @@ struct QuickCapturePanelView: View {
     @Bindable var store: TaskStore
     let onClose: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var title = ""
     @State private var assignee = ""
     @State private var project = ""
     @State private var status: TaskStatus = .waiting
     @FocusState private var titleFocused: Bool
 
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label("Быстрая задача", systemImage: "bolt.fill")
                     .font(.headline)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(RadarPalette.activeBlue)
                 Spacer()
                 Text("4ч пинг 24/7")
-                    .font(.caption)
+                    .font(.caption.monospacedDigit())
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(palette.subtleSurface, in: Capsule())
                     .foregroundStyle(.secondary)
             }
 
@@ -43,11 +49,12 @@ struct QuickCapturePanelView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(store.distinctAssignees.prefix(5), id: \.self) { name in
-                            Button(name) {
+                            Button {
                                 assignee = name
+                            } label: {
+                                AssigneeAvatarPill(name: name, compact: true)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
+                            .buttonStyle(TactileButtonStyle())
                         }
                     }
                 }
@@ -77,6 +84,7 @@ struct QuickCapturePanelView: View {
         }
         .padding(18)
         .frame(width: 460)
+        .background(palette.canvasBackground)
         .onAppear {
             DispatchQueue.main.async {
                 titleFocused = true

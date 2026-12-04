@@ -6,6 +6,7 @@ import TaskRadarCore
 struct SettingsView: View {
     @Binding var hotKeyEnabled: Bool
     @Binding var hotKeyPreset: HotKeyPreset
+    @Binding var appearanceMode: AppAppearanceMode
     let notificationClient: SystemNotificationClient
 
     @State private var authStatus: UNAuthorizationStatus = .notDetermined
@@ -13,6 +14,14 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Оформление") {
+                Picker("Тема", selection: $appearanceMode) {
+                    ForEach(AppAppearanceMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+            }
+
             Section("Быстрый захват") {
                 Toggle("Включить глобальный хоткей", isOn: $hotKeyEnabled)
 
@@ -77,7 +86,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 340)
+        .frame(width: 460, height: 390)
         .task {
             authStatus = await notificationClient.currentAuthorizationStatus()
         }
