@@ -92,6 +92,131 @@ public final class TaskStore {
         }
     }
 
+    public func subtasks(of parentID: UUID) -> [TaskItem] {
+        tasks
+            .filter { $0.parentTaskID == parentID }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    public func openSubtaskCount(of parentID: UUID) -> Int {
+        var visited: Set<UUID> = [parentID]
+        var stack: [UUID] = subtasks(of: parentID).map(\.id)
+        var count = 0
+
+        while let currentID = stack.popLast() {
+            guard visited.insert(currentID).inserted,
+                  let task = tasks.first(where: { $0.id == currentID }) else { continue }
+            if task.status.isActive {
+                count += 1
+            }
+            for child in subtasks(of: currentID) {
+                stack.append(child.id)
+            }
+        }
+        return count
+    }
+
+    public func continuations(of taskID: UUID) -> [TaskItem] {
+        tasks
+            .filter { $0.previousTaskID == taskID }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    public func parentTask(of task: TaskItem) -> TaskItem? {
+        guard let parentID = task.parentTaskID else { return nil }
+        return tasks.first { $0.id == parentID }
+    }
+
+    public func previousTask(of task: TaskItem) -> TaskItem? {
+        guard let previousID = task.previousTaskID else { return nil }
+        return tasks.first { $0.id == previousID }
+    }
+
+    public func canSetParent(_ parentID: UUID?, for taskID: UUID) -> Bool {
+        guard let parentID else { return true }
+        guard parentID != taskID, tasks.contains(where: { $0.id == parentID }) else { return false }
+
+        var cursor: UUID? = parentID
+        var visited: Set<UUID> = []
+        while let current = cursor {
+            if current == taskID { return false }
+            guard visited.insert(current).inserted else { return false }
+            cursor = tasks.first(where: { $0.id == current })?.parentTaskID
+        }
+        return true
+    }
+
+    public func canLinkContinuation(_ continuationID: UUID, after previousID: UUID) -> Bool {
+        guard continuationID != previousID,
+              tasks.contains(where: { $0.id == continuationID }),
+              tasks.contains(where: { $0.id == previousID }) else {
+            return false
+        }
+
+        var cursor: UUID? = previousID
+        var visited: Set<UUID> = []
+        while let current = cursor {
+            if current == continuationID { return false }
+            guard visited.insert(current).inserted else { return false }
+            cursor = tasks.first(where: { $0.id == current })?.previousTaskID
+        }
+        return true
+    }
+
+    public func visibleTreeRows(collapsedParentIDs: Set<UUID>) -> [VisibleTaskRow] {
+        let filtered = filteredTasks
+        let visibleIDs = Set(filtered.map(\.id))
+        let allByID = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) })
+
+        var childrenByParent: [UUID: [TaskItem]] = [:]
+        var roots: [TaskItem] = []
+
+        for task in filtered {
+            if let parentID = task.parentTaskID, visibleIDs.contains(parentID) {
+                childrenByParent[parentID, default: []].append(task)
+            } else {
+                roots.append(task)
+            }
+        }
+
+        var rows: [VisibleTaskRow] = []
+        var visited: Set<UUID> = []
+
+        func appendNode(_ task: TaskItem, depth: Int) {
+            guard visited.insert(task.id).inserted else { return }
+            let directChildren = childrenByParent[task.id] ?? []
+            let allSubtasks = subtasks(of: task.id)
+            let openCount = openSubtaskCount(of: task.id)
+            let parentTitle = task.parentTaskID.flatMap { allByID[$0]?.title }
+            let previousTitle = task.previousTaskID.flatMap { allByID[$0]?.title }
+            let contCount = continuations(of: task.id).count
+
+            rows.append(
+                VisibleTaskRow(
+                    task: task,
+                    depth: depth,
+                    parentTitle: parentTitle,
+                    subtaskCount: allSubtasks.count,
+                    openSubtaskCount: openCount,
+                    hasVisibleChildren: !directChildren.isEmpty,
+                    previousTitle: previousTitle,
+                    continuationCount: contCount
+                )
+            )
+
+            if !collapsedParentIDs.contains(task.id) {
+                for child in directChildren {
+                    appendNode(child, depth: depth + 1)
+                }
+            }
+        }
+
+        for root in roots {
+            appendNode(root, depth: 0)
+        }
+        return rows
+    }
+
     public func loadAndReconcile() async {
         now = clock()
         do {
@@ -114,10 +239,15 @@ public final class TaskStore {
         title: String,
         assignee: String = "",
         project: String = "",
-        status: TaskStatus = .new
+        status: TaskStatus = .new,
+        parentTaskID: UUID? = nil,
+        previousTaskID: UUID? = nil
     ) async -> TaskItem? {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty else { return nil }
+
+        let validParentID = parentTaskID.flatMap { pid in tasks.contains { $0.id == pid } ? pid : nil }
+        let validPreviousID = previousTaskID.flatMap { pid in tasks.contains { $0.id == pid } ? pid : nil }
 
         let cleanAssignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanProject = project.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -137,7 +267,9 @@ public final class TaskStore {
             createdAt: timestamp,
             lastUpdatedAt: timestamp,
             completedAt: status == .done ? timestamp : nil,
-            updates: [entry]
+            updates: [entry],
+            parentTaskID: validParentID,
+            previousTaskID: validPreviousID
         )
 
         tasks.append(item)
@@ -147,7 +279,68 @@ public final class TaskStore {
         return item
     }
 
-    public func updateStatus(taskID: UUID, status: TaskStatus, note: String? = nil) async {
+    @discardableResult
+    public func createSubtask(
+        parentID: UUID,
+        title: String,
+        assignee: String = "",
+        status: TaskStatus = .waiting
+    ) async -> TaskItem? {
+        guard let parent = tasks.first(where: { $0.id == parentID }) else { return nil }
+        return await addTask(
+            title: title,
+            assignee: assignee,
+            project: parent.project,
+            status: status,
+            parentTaskID: parentID
+        )
+    }
+
+    @discardableResult
+    public func createContinuation(
+        from previousID: UUID,
+        title: String,
+        assignee: String = "",
+        status: TaskStatus = .waiting
+    ) async -> TaskItem? {
+        guard let previous = tasks.first(where: { $0.id == previousID }) else { return nil }
+        return await addTask(
+            title: title,
+            assignee: assignee,
+            project: previous.project,
+            status: status,
+            previousTaskID: previousID
+        )
+    }
+
+    @discardableResult
+    public func setParent(_ parentID: UUID?, for taskID: UUID) async -> Bool {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskID }),
+              canSetParent(parentID, for: taskID) else {
+            return false
+        }
+        tasks[idx].parentTaskID = parentID
+        persistSafely()
+        return true
+    }
+
+    @discardableResult
+    public func linkContinuation(_ continuationID: UUID, after previousID: UUID?) async -> Bool {
+        guard let idx = tasks.firstIndex(where: { $0.id == continuationID }) else { return false }
+        if let previousID {
+            guard canLinkContinuation(continuationID, after: previousID) else { return false }
+        }
+        tasks[idx].previousTaskID = previousID
+        persistSafely()
+        return true
+    }
+
+    public func updateStatus(
+        taskID: UUID,
+        status: TaskStatus,
+        note: String? = nil,
+        includeSubtasks: Bool = false
+    ) async {
         guard let idx = tasks.firstIndex(where: { $0.id == taskID }) else { return }
         let timestamp = clock()
         now = timestamp
@@ -169,9 +362,35 @@ public final class TaskStore {
             TaskUpdateEntry(timestamp: timestamp, kind: .statusChanged, summary: summary)
         )
 
-        let updatedID = tasks[idx].id
+        var invalidatedIDs: Set<UUID> = [tasks[idx].id]
+
+        if status == .done && includeSubtasks {
+            var visited: Set<UUID> = [taskID]
+            var stack = subtasks(of: taskID).map(\.id)
+            while let childID = stack.popLast() {
+                guard visited.insert(childID).inserted else { continue }
+                for nested in subtasks(of: childID) {
+                    stack.append(nested.id)
+                }
+                guard let childIdx = tasks.firstIndex(where: { $0.id == childID }),
+                      tasks[childIdx].status.isActive else { continue }
+                tasks[childIdx].status = .done
+                tasks[childIdx].lastUpdatedAt = timestamp
+                tasks[childIdx].lastNotifiedAt = nil
+                tasks[childIdx].completedAt = timestamp
+                tasks[childIdx].updates.append(
+                    TaskUpdateEntry(
+                        timestamp: timestamp,
+                        kind: .statusChanged,
+                        summary: "Закрыто вместе с родительской задачей"
+                    )
+                )
+                invalidatedIDs.insert(childID)
+            }
+        }
+
         persistSafely()
-        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: invalidatedIDs, now: timestamp)
     }
 
     public func recordPing(taskID: UUID, note: String = "") async {
@@ -210,6 +429,19 @@ public final class TaskStore {
     }
 
     public func deleteTask(taskID: UUID) async {
+        guard let target = tasks.first(where: { $0.id == taskID }) else { return }
+        let fallbackParentID = target.parentTaskID
+        let fallbackPreviousID = target.previousTaskID
+
+        for idx in tasks.indices {
+            if tasks[idx].parentTaskID == taskID {
+                tasks[idx].parentTaskID = fallbackParentID
+            }
+            if tasks[idx].previousTaskID == taskID {
+                tasks[idx].previousTaskID = fallbackPreviousID
+            }
+        }
+
         tasks.removeAll { $0.id == taskID }
         if selectedTaskID == taskID {
             selectedTaskID = filteredTasks.first?.id

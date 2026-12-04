@@ -247,3 +247,123 @@ private func makeStore(
     #expect(pendingAfterDelete.count == 64)
     #expect(pendingAfterDelete.contains(NotificationScheduler.nagIdentifier(for: addedID)))
 }
+
+@Test @MainActor func createSubtaskAndContinuationScheduleIndependent4HourTimers() async {
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let (store, _, client, _) = makeStore(start: base)
+    await store.loadAndReconcile()
+
+    let root = try! #require(await store.addTask(title: "ЮНУ: ошибка API заказов", assignee: "ЮНУ", project: "API", status: .waiting))
+    let child = try! #require(await store.createSubtask(parentID: root.id, title: "Собрать payload-ы", assignee: "Сергей"))
+    let next = try! #require(await store.createContinuation(from: root.id, title: "Проверить повторную отправку на проде", assignee: "ЮНУ"))
+
+    #expect(child.parentTaskID == root.id)
+    #expect(child.project == "API")
+    #expect(next.previousTaskID == root.id)
+    #expect(next.project == "API")
+    #expect(store.subtasks(of: root.id).map(\.id) == [child.id])
+    #expect(store.continuations(of: root.id).map(\.id) == [next.id])
+
+    let pending = await client.pendingRequestIdentifiers()
+    #expect(pending.contains(NotificationScheduler.nagIdentifier(for: root.id)))
+    #expect(pending.contains(NotificationScheduler.nagIdentifier(for: child.id)))
+    #expect(pending.contains(NotificationScheduler.nagIdentifier(for: next.id)))
+}
+
+@Test @MainActor func rejectsSelfAndMultiHopCyclesForParentAndContinuation() async {
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let (store, _, _, _) = makeStore(start: base)
+    await store.loadAndReconcile()
+
+    let a = try! #require(await store.addTask(title: "A"))
+    let b = try! #require(await store.createSubtask(parentID: a.id, title: "B"))
+    let c = try! #require(await store.createSubtask(parentID: b.id, title: "C"))
+
+    #expect(await store.setParent(a.id, for: a.id) == false)
+    #expect(await store.setParent(c.id, for: a.id) == false)
+    #expect(store.parentTask(of: store.tasks.first { $0.id == a.id }!) == nil)
+
+    #expect(await store.linkContinuation(b.id, after: a.id) == true)
+    #expect(await store.linkContinuation(c.id, after: b.id) == true)
+    #expect(await store.linkContinuation(a.id, after: a.id) == false)
+    #expect(await store.linkContinuation(a.id, after: c.id) == false)
+}
+
+@Test @MainActor func deletingMiddleTaskRelinksSubtasksAndContinuations() async {
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let (store, _, _, _) = makeStore(start: base)
+    await store.loadAndReconcile()
+
+    let a = try! #require(await store.addTask(title: "A"))
+    let b = try! #require(await store.addTask(title: "B", parentTaskID: a.id, previousTaskID: a.id))
+    let c = try! #require(await store.addTask(title: "C", parentTaskID: b.id, previousTaskID: b.id))
+
+    await store.deleteTask(taskID: b.id)
+
+    let remainingC = try! #require(store.tasks.first { $0.id == c.id })
+    #expect(remainingC.parentTaskID == a.id)
+    #expect(remainingC.previousTaskID == a.id)
+    #expect(store.tasks.contains { $0.id == b.id } == false)
+}
+
+@Test @MainActor func cascadeClosingParentClosesDescendantsNotContinuations() async {
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let (store, _, client, _) = makeStore(start: base)
+    await store.loadAndReconcile()
+
+    let parent = try! #require(await store.addTask(title: "Parent", status: .waiting))
+    let child = try! #require(await store.createSubtask(parentID: parent.id, title: "Child"))
+    let grandchild = try! #require(await store.createSubtask(parentID: child.id, title: "Grandchild"))
+    let continuation = try! #require(await store.createContinuation(from: parent.id, title: "Next phase"))
+
+    #expect(store.openSubtaskCount(of: parent.id) == 2)
+
+    await store.updateStatus(taskID: parent.id, status: .done, includeSubtasks: true)
+
+    #expect(store.tasks.first { $0.id == parent.id }?.status == .done)
+    #expect(store.tasks.first { $0.id == child.id }?.status == .done)
+    #expect(store.tasks.first { $0.id == grandchild.id }?.status == .done)
+    #expect(store.tasks.first { $0.id == continuation.id }?.status == .waiting)
+
+    let pending = await client.pendingRequestIdentifiers()
+    #expect(pending == [NotificationScheduler.nagIdentifier(for: continuation.id)])
+}
+
+@Test @MainActor func visibleTreeRowsIndentsWhenParentVisibleAndShowsParentBadgeWhenParentFilteredOut() async {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let parent = TaskItem(
+        title: "Разобраться с ЮНУ",
+        assignee: "ЮНУ",
+        status: .waiting,
+        createdAt: now.addingTimeInterval(-3600),
+        lastUpdatedAt: now.addingTimeInterval(-3600)
+    )
+    let overdueSubtask = TaskItem(
+        title: "Снять логи API",
+        assignee: "Бэкенд",
+        status: .waiting,
+        createdAt: now.addingTimeInterval(-5 * 3600),
+        lastUpdatedAt: now.addingTimeInterval(-5 * 3600),
+        parentTaskID: parent.id
+    )
+
+    let (store, _, _, _) = makeStore(stored: [parent, overdueSubtask], start: now)
+    await store.loadAndReconcile()
+
+    store.selectedFilter = .active
+    let activeRows = store.visibleTreeRows(collapsedParentIDs: [])
+    #expect(activeRows.map(\.task.id) == [parent.id, overdueSubtask.id])
+    #expect(activeRows[0].depth == 0)
+    #expect(activeRows[0].hasVisibleChildren == true)
+    #expect(activeRows[0].openSubtaskCount == 1)
+    #expect(activeRows[1].depth == 1)
+
+    let collapsedRows = store.visibleTreeRows(collapsedParentIDs: [parent.id])
+    #expect(collapsedRows.map(\.task.id) == [parent.id])
+
+    store.selectedFilter = .overdue
+    let overdueRows = store.visibleTreeRows(collapsedParentIDs: [])
+    #expect(overdueRows.map(\.task.id) == [overdueSubtask.id])
+    #expect(overdueRows[0].depth == 0)
+    #expect(overdueRows[0].parentTitle == "Разобраться с ЮНУ")
+}
