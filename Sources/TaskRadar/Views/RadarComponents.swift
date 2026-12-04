@@ -5,8 +5,12 @@ struct PingProgressRing: View {
     let task: TaskItem
     let now: Date
     var size: CGFloat = 16
+    var invertedOnSelection: Bool = false
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
     private var progress: Double {
         guard task.status.isActive else { return 1.0 }
@@ -14,7 +18,10 @@ struct PingProgressRing: View {
     }
 
     private var color: Color {
-        RadarPalette.urgencyColor(for: task, at: now)
+        if invertedOnSelection {
+            return task.isOverdue(at: now) ? Color(red: 1.0, green: 0.72, blue: 0.70) : .white
+        }
+        return palette.urgencyColor(for: task, at: now)
     }
 
     var body: some View {
@@ -22,10 +29,10 @@ struct PingProgressRing: View {
             if task.status == .done {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: size))
-                    .foregroundStyle(RadarPalette.doneGreen)
+                    .foregroundStyle(invertedOnSelection ? .white : palette.doneGreen)
             } else {
                 Circle()
-                    .stroke(color.opacity(0.22), lineWidth: 2.2)
+                    .stroke(color.opacity(invertedOnSelection ? 0.35 : 0.22), lineWidth: 2.2)
                     .frame(width: size, height: size)
 
                 Circle()
@@ -40,7 +47,7 @@ struct PingProgressRing: View {
 
                 if task.isOverdue(at: now) {
                     Circle()
-                        .fill(RadarPalette.urgentRed)
+                        .fill(color)
                         .frame(width: size * 0.38, height: size * 0.38)
                 }
             }
@@ -52,13 +59,16 @@ struct PingProgressRing: View {
 struct AssigneeAvatarPill: View {
     let name: String
     var compact: Bool = false
+    var invertedOnSelection: Bool = false
+
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let palette: [Color] = [
-        Color(red: 0.24, green: 0.56, blue: 0.98),
-        Color(red: 0.90, green: 0.45, blue: 0.22),
-        Color(red: 0.54, green: 0.42, blue: 0.95),
-        Color(red: 0.16, green: 0.68, blue: 0.55),
-        Color(red: 0.85, green: 0.32, blue: 0.56)
+        Color(red: 0.16, green: 0.45, blue: 0.88),
+        Color(red: 0.80, green: 0.36, blue: 0.14),
+        Color(red: 0.42, green: 0.30, blue: 0.86),
+        Color(red: 0.10, green: 0.56, blue: 0.44),
+        Color(red: 0.74, green: 0.20, blue: 0.45)
     ]
 
     private var tint: Color {
@@ -86,13 +96,20 @@ struct AssigneeAvatarPill: View {
 
             Text(name)
                 .font(compact ? .caption2.weight(.medium) : .caption.weight(.medium))
+                .foregroundStyle(invertedOnSelection ? .white : .primary)
                 .lineLimit(1)
         }
         .padding(.leading, 2)
         .padding(.trailing, 7)
         .padding(.vertical, 2)
-        .background(tint.opacity(0.14), in: Capsule())
-        .overlay(Capsule().stroke(tint.opacity(0.25), lineWidth: 0.5))
+        .background(
+            invertedOnSelection ? Color.white.opacity(0.20) : tint.opacity(colorScheme == .dark ? 0.18 : 0.12),
+            in: Capsule()
+        )
+        .overlay(
+            Capsule()
+                .stroke(invertedOnSelection ? Color.white.opacity(0.32) : tint.opacity(0.28), lineWidth: 0.5)
+        )
     }
 }
 
@@ -109,7 +126,7 @@ struct PulseHeaderBar: View {
             pulsePill(
                 title: "Горит >4ч",
                 value: "\(store.overdueCount)",
-                accent: store.overdueCount > 0 ? RadarPalette.urgentRed : .secondary,
+                accent: store.overdueCount > 0 ? palette.urgentRed : .secondary,
                 isActive: store.selectedFilter == .overdue
             ) {
                 store.selectedFilter = (store.selectedFilter == .overdue) ? .active : .overdue
@@ -119,7 +136,7 @@ struct PulseHeaderBar: View {
                 pulsePill(
                     title: "До пинга",
                     value: formatDurationRu(soonest),
-                    accent: soonest <= 3600 ? RadarPalette.warningAmber : RadarPalette.activeBlue,
+                    accent: soonest <= 3600 ? palette.warningAmber : palette.activeBlue,
                     isActive: false
                 ) {
                     store.selectedFilter = .active
@@ -129,7 +146,7 @@ struct PulseHeaderBar: View {
             pulsePill(
                 title: "В работе",
                 value: "\(store.activeCount)",
-                accent: RadarPalette.activeBlue,
+                accent: palette.activeBlue,
                 isActive: store.selectedFilter == .active
             ) {
                 store.selectedFilter = .active

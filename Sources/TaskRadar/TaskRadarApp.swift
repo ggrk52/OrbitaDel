@@ -27,6 +27,7 @@ final class AppController {
     var appearanceMode: AppAppearanceMode {
         didSet {
             UserDefaults.standard.set(appearanceMode.rawValue, forKey: "appearanceMode")
+            applyAppearance()
         }
     }
 
@@ -61,8 +62,9 @@ final class AppController {
            let mode = AppAppearanceMode(rawValue: rawMode) {
             self.appearanceMode = mode
         } else {
-            self.appearanceMode = .system
+            self.appearanceMode = .dark
         }
+        applyAppearance()
 
         client.onPingAction = { [weak self] taskID in
             Task { @MainActor [weak self] in
@@ -123,6 +125,8 @@ final class AppController {
         hotKeyManager.setPreset(hotKeyPreset)
         hotKeyManager.setEnabled(hotKeyEnabled)
 
+        applyAppearance()
+
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             _ = await self.notificationClient.registerCategoriesAndRequestAuth()
@@ -139,6 +143,18 @@ final class AppController {
 
         startTask = task
         await task.value
+    }
+
+    func applyAppearance() {
+        guard let app = NSApp else { return }
+        switch appearanceMode {
+        case .system:
+            app.appearance = nil
+        case .dark:
+            app.appearance = NSAppearance(named: .darkAqua)
+        case .light:
+            app.appearance = NSAppearance(named: .aqua)
+        }
     }
 
     func ensureReady() async {
@@ -171,7 +187,7 @@ struct TaskRadarApp: App {
                     }
                 }
         }
-        .defaultSize(width: 1120, height: 680)
+        .defaultSize(width: 1240, height: 720)
 
         MenuBarExtra {
             MenuBarPopoverView(

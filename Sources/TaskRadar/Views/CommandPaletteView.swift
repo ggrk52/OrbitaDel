@@ -23,21 +23,22 @@ struct CommandPaletteView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
     @State private var highlightedIndex = 0
+    @State private var lastKeyboardNavAt: Date = .distantPast
     @FocusState private var searchFocused: Bool
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
     private var items: [CommandItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        var list: [CommandItem] = []
+        var actionItems: [CommandItem] = []
 
         if let selectedID = store.selectedTaskID,
            let selected = store.tasks.first(where: { $0.id == selectedID }),
            selected.status.isActive {
-            list.append(CommandItem(
+            actionItems.append(CommandItem(
                 id: "cmd-ping-selected",
                 icon: "bell.and.waves.left.and.right",
-                iconColor: RadarPalette.activeBlue,
+                iconColor: palette.activeBlue,
                 title: "Пнуть выбранную задачу",
                 subtitle: selected.title,
                 badge: "⌘⇧P",
@@ -46,10 +47,10 @@ struct CommandPaletteView: View {
                     isPresented = false
                 }
             ))
-            list.append(CommandItem(
+            actionItems.append(CommandItem(
                 id: "cmd-done-selected",
                 icon: "checkmark.circle",
-                iconColor: RadarPalette.doneGreen,
+                iconColor: palette.doneGreen,
                 title: "Закрыть выбранную задачу",
                 subtitle: selected.title,
                 badge: "⌘⇧D",
@@ -60,10 +61,10 @@ struct CommandPaletteView: View {
             ))
         }
 
-        list.append(CommandItem(
+        actionItems.append(CommandItem(
             id: "cmd-toggle-mode",
             icon: viewMode == .radar ? "rectangle.split.3x1" : "list.bullet.indent",
-            iconColor: .purple,
+            iconColor: palette.progressIndigo,
             title: viewMode == .radar ? "Переключить на Доску по статусам" : "Переключить на список Радар",
             subtitle: "Смена вида рабочего экрана",
             badge: "⌘\\",
@@ -73,10 +74,10 @@ struct CommandPaletteView: View {
             }
         ))
 
-        list.append(CommandItem(
+        actionItems.append(CommandItem(
             id: "cmd-new-task",
             icon: "plus.circle.fill",
-            iconColor: RadarPalette.activeBlue,
+            iconColor: palette.activeBlue,
             title: "Создать новую задачу",
             subtitle: "Добавить задачу с 4-часовым пингом",
             badge: "⌘N",
@@ -86,10 +87,10 @@ struct CommandPaletteView: View {
             }
         ))
 
-        list.append(CommandItem(
+        actionItems.append(CommandItem(
             id: "cmd-overdue-filter",
             icon: "flame.fill",
-            iconColor: RadarPalette.urgentRed,
+            iconColor: palette.urgentRed,
             title: "Показать только «Пора пнуть» (>4ч)",
             subtitle: "Сейчас просрочено: \(store.overdueCount)",
             badge: nil,
@@ -100,7 +101,7 @@ struct CommandPaletteView: View {
             }
         ))
 
-        list.append(CommandItem(
+        actionItems.append(CommandItem(
             id: "cmd-reset-filters",
             icon: "line.3.horizontal.decrease.circle",
             iconColor: .secondary,
@@ -115,30 +116,36 @@ struct CommandPaletteView: View {
             }
         ))
 
-        for assignee in store.distinctAssignees {
-            list.append(CommandItem(
+        let assigneeItems: [CommandItem] = store.distinctAssignees.map { assignee in
+            let count = store.tasks.count {
+                $0.status.isActive && $0.assignee.localizedCaseInsensitiveCompare(assignee) == .orderedSame
+            }
+            return CommandItem(
                 id: "assignee-\(assignee)",
                 icon: "person.fill",
-                iconColor: RadarPalette.activeBlue,
+                iconColor: palette.activeBlue,
                 title: "Фильтр по ответственному: \(assignee)",
-                subtitle: "Активных задач: \(store.tasks.count { $0.status.isActive && $0.assignee == assignee })",
+                subtitle: "Активных задач: \(count)",
                 badge: nil,
                 action: {
                     store.selectedFilter = .active
                     store.selectedAssignee = assignee
                     isPresented = false
                 }
-            ))
+            )
         }
 
         let sortedTasks = store.tasks.sorted { lhs, rhs in
             if lhs.status.isActive != rhs.status.isActive {
                 return lhs.status.isActive
             }
+            if !lhs.status.isActive {
+                return (lhs.completedAt ?? lhs.lastUpdatedAt) > (rhs.completedAt ?? rhs.lastUpdatedAt)
+            }
             return lhs.lastUpdatedAt < rhs.lastUpdatedAt
         }
 
-        for task in sortedTasks {
+        let taskItems: [CommandItem] = sortedTasks.map { task in
             let overdue = task.isOverdue(at: store.now)
             let timerLabel: String
             if !task.status.isActive {
@@ -149,10 +156,10 @@ struct CommandPaletteView: View {
                 timerLabel = "до пинга \(formatDurationRu(max(0, nagIntervalSeconds - task.silenceDuration(at: store.now))))"
             }
 
-            list.append(CommandItem(
+            return CommandItem(
                 id: "task-\(task.id.uuidString)",
                 icon: task.status == .done ? "checkmark.circle.fill" : (overdue ? "exclamationmark.circle.fill" : "circle.fill"),
-                iconColor: RadarPalette.urgencyColor(for: task, at: store.now),
+                iconColor: palette.urgencyColor(for: task, at: store.now),
                 title: task.title,
                 subtitle: [task.assignee, task.project, task.status.displayName].filter { !$0.isEmpty }.joined(separator: " · "),
                 badge: timerLabel,
@@ -160,20 +167,23 @@ struct CommandPaletteView: View {
                     onNavigateToTask(task)
                     isPresented = false
                 }
-            ))
+            )
         }
 
         if trimmed.isEmpty {
-            return Array(list.prefix(14))
+            return actionItems + Array(assigneeItems.prefix(3)) + Array(taskItems.prefix(8))
         }
 
-        return list.filter { item in
+        return (actionItems + assigneeItems + taskItems).filter { item in
             item.title.localizedCaseInsensitiveContains(trimmed)
                 || item.subtitle.localizedCaseInsensitiveContains(trimmed)
         }
     }
 
     var body: some View {
+        let currentItems = items
+        let safeHighlight = min(highlightedIndex, max(0, currentItems.count - 1))
+
         ZStack {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
@@ -192,7 +202,19 @@ struct CommandPaletteView: View {
                         .font(.title3)
                         .focused($searchFocused)
                         .onSubmit {
-                            executeHighlighted()
+                            executeHighlighted(in: currentItems)
+                        }
+                        .onKeyPress(.downArrow) {
+                            moveHighlight(delta: 1, count: currentItems.count)
+                            return .handled
+                        }
+                        .onKeyPress(.upArrow) {
+                            moveHighlight(delta: -1, count: currentItems.count)
+                            return .handled
+                        }
+                        .onKeyPress(.escape) {
+                            isPresented = false
+                            return .handled
                         }
 
                     Text("ESC")
@@ -207,7 +229,6 @@ struct CommandPaletteView: View {
 
                 Divider()
 
-                let currentItems = items
                 if currentItems.isEmpty {
                     VStack(spacing: 6) {
                         Text("Ничего не найдено")
@@ -260,7 +281,7 @@ struct CommandPaletteView: View {
                                         .padding(.horizontal, 12)
                                         .padding(.vertical, 8)
                                         .background(
-                                            index == highlightedIndex ? RadarPalette.activeBlue.opacity(0.16) : Color.clear,
+                                            index == safeHighlight ? palette.activeBlue.opacity(0.16) : Color.clear,
                                             in: RoundedRectangle(cornerRadius: 8)
                                         )
                                         .contentShape(Rectangle())
@@ -268,7 +289,7 @@ struct CommandPaletteView: View {
                                     .buttonStyle(.plain)
                                     .id(item.id)
                                     .onHover { hovering in
-                                        if hovering {
+                                        if hovering, Date().timeIntervalSince(lastKeyboardNavAt) > 0.25 {
                                             highlightedIndex = index
                                         }
                                     }
@@ -277,7 +298,7 @@ struct CommandPaletteView: View {
                             .padding(8)
                         }
                         .frame(maxHeight: 340)
-                        .onChange(of: highlightedIndex) { _, newIdx in
+                        .onChange(of: safeHighlight) { _, newIdx in
                             if currentItems.indices.contains(newIdx) {
                                 proxy.scrollTo(currentItems[newIdx].id, anchor: .center)
                             }
@@ -313,28 +334,26 @@ struct CommandPaletteView: View {
         .onChange(of: query) { _, _ in
             highlightedIndex = 0
         }
-        .onKeyPress(.downArrow) {
-            let count = items.count
-            if count > 0 {
-                highlightedIndex = (highlightedIndex + 1) % count
+        .onChange(of: currentItems.count) { _, newCount in
+            if highlightedIndex >= newCount {
+                highlightedIndex = max(0, newCount - 1)
             }
-            return .handled
-        }
-        .onKeyPress(.upArrow) {
-            let count = items.count
-            if count > 0 {
-                highlightedIndex = (highlightedIndex - 1 + count) % count
-            }
-            return .handled
         }
         .onExitCommand {
             isPresented = false
         }
     }
 
-    private func executeHighlighted() {
-        let current = items
-        guard current.indices.contains(highlightedIndex) else { return }
-        current[highlightedIndex].action()
+    private func moveHighlight(delta: Int, count: Int) {
+        guard count > 0 else { return }
+        lastKeyboardNavAt = Date()
+        let clamped = min(highlightedIndex, count - 1)
+        highlightedIndex = (clamped + delta + count) % count
+    }
+
+    private func executeHighlighted(in currentItems: [CommandItem]) {
+        guard !currentItems.isEmpty else { return }
+        let idx = min(highlightedIndex, currentItems.count - 1)
+        currentItems[idx].action()
     }
 }

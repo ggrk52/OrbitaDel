@@ -19,7 +19,7 @@ struct QuickCapturePanelView: View {
             HStack {
                 Label("Быстрая задача", systemImage: "bolt.fill")
                     .font(.headline)
-                    .foregroundStyle(RadarPalette.activeBlue)
+                    .foregroundStyle(palette.activeBlue)
                 Spacer()
                 Text("4ч пинг 24/7")
                     .font(.caption.monospacedDigit())

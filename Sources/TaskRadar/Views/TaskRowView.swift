@@ -4,6 +4,7 @@ import TaskRadarCore
 struct TaskRowView: View {
     let row: VisibleTaskRow
     let now: Date
+    let isSelected: Bool
     let isCollapsed: Bool
     let onToggleCollapse: () -> Void
     let onSelectStatus: (TaskStatus) -> Void
@@ -43,7 +44,7 @@ struct TaskRowView: View {
                 } label: {
                     Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isSelected ? .white : .secondary)
                         .frame(width: 18, height: 20)
                         .contentShape(Rectangle())
                 }
@@ -52,12 +53,12 @@ struct TaskRowView: View {
             } else if row.depth > 0 {
                 Image(systemName: "arrow.turn.down.right")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.75) : Color.secondary.opacity(0.65))
                     .frame(width: 18, height: 20)
                     .padding(.top, 1)
             }
 
-            PingProgressRing(task: task, now: now, size: 17)
+            PingProgressRing(task: task, now: now, size: 17, invertedOnSelection: isSelected)
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 5) {
@@ -65,20 +66,26 @@ struct TaskRowView: View {
                     Text(task.title)
                         .font(.headline)
                         .lineLimit(2)
-                        .strikethrough(task.status == .done, color: .secondary)
-                        .foregroundStyle(task.status == .done ? .secondary : .primary)
+                        .strikethrough(task.status == .done, color: isSelected ? .white.opacity(0.7) : .secondary)
+                        .foregroundStyle(
+                            isSelected ? .white : (task.status == .done ? .secondary : .primary)
+                        )
 
                     Spacer(minLength: 4)
 
                     Text(timerText)
                         .font(.caption.monospacedDigit())
                         .fontWeight(isOverdue ? .semibold : .regular)
-                        .foregroundStyle(isOverdue ? RadarPalette.urgentRed : .secondary)
+                        .foregroundStyle(
+                            isSelected
+                                ? (isOverdue ? Color(red: 1.0, green: 0.78, blue: 0.76) : Color.white.opacity(0.9))
+                                : (isOverdue ? palette.urgentRed : .secondary)
+                        )
                 }
 
                 HStack(spacing: 6) {
                     if !task.assignee.isEmpty {
-                        AssigneeAvatarPill(name: task.assignee, compact: true)
+                        AssigneeAvatarPill(name: task.assignee, compact: true, invertedOnSelection: isSelected)
                     }
 
                     if !task.project.isEmpty {
@@ -87,8 +94,11 @@ struct TaskRowView: View {
                             .lineLimit(1)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
-                            .foregroundStyle(.secondary)
+                            .background(
+                                isSelected ? Color.white.opacity(0.18) : palette.subtleSurface,
+                                in: RoundedRectangle(cornerRadius: 5)
+                            )
+                            .foregroundStyle(isSelected ? .white : .secondary)
                     }
 
                     Menu {
@@ -98,18 +108,21 @@ struct TaskRowView: View {
                             }
                         }
                     } label: {
-                        let statusColor = RadarPalette.statusColor(for: task.status)
+                        let statusColor = palette.statusColor(for: task.status)
                         HStack(spacing: 4) {
                             Circle()
-                                .fill(statusColor)
+                                .fill(isSelected ? Color.white : statusColor)
                                 .frame(width: 5, height: 5)
                             Text(task.status.displayName)
                                 .font(.caption2.weight(.medium))
                         }
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(statusColor.opacity(0.14), in: Capsule())
-                        .foregroundStyle(statusColor)
+                        .background(
+                            isSelected ? Color.white.opacity(0.20) : statusColor.opacity(0.14),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(isSelected ? Color.white : statusColor)
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
@@ -124,8 +137,11 @@ struct TaskRowView: View {
                                 .font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(RadarPalette.activeBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
-                                .foregroundStyle(RadarPalette.activeBlue)
+                                .background(
+                                    isSelected ? Color.white.opacity(0.24) : palette.activeBlue.opacity(0.13),
+                                    in: RoundedRectangle(cornerRadius: 5)
+                                )
+                                .foregroundStyle(isSelected ? Color.white : palette.activeBlue)
                         }
                         .buttonStyle(TactileButtonStyle())
 
@@ -136,8 +152,11 @@ struct TaskRowView: View {
                                 .font(.caption2.weight(.bold))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
-                                .foregroundStyle(.secondary)
+                                .background(
+                                    isSelected ? Color.white.opacity(0.20) : palette.subtleSurface,
+                                    in: RoundedRectangle(cornerRadius: 5)
+                                )
+                                .foregroundStyle(isSelected ? .white : .secondary)
                         }
                         .buttonStyle(TactileButtonStyle())
                         .help("Отметить выполненной")
@@ -166,13 +185,13 @@ struct TaskRowView: View {
                         }
                     }
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : .secondary)
                 }
 
                 if let lastUpdate = task.updates.last {
                     Text(lastUpdate.summary)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : .secondary)
                         .lineLimit(1)
                 }
             }

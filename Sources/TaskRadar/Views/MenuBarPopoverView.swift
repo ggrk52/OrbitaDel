@@ -33,7 +33,7 @@ struct MenuBarPopoverView: View {
                         .font(.caption.monospacedDigit().weight(.semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(RadarPalette.urgentRed, in: Capsule())
+                        .background(palette.urgentBadgeFill, in: Capsule())
                         .foregroundStyle(.white)
                 } else {
                     Text("Всё под контролем")
@@ -91,7 +91,9 @@ struct MenuBarPopoverView: View {
                                     Text(overdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(max(0, nagIntervalSeconds - silence)))")
                                         .font(.caption2.monospacedDigit())
                                         .fontWeight(overdue ? .semibold : .regular)
-                                        .foregroundStyle(overdue ? RadarPalette.urgentRed : .secondary)
+                                        .foregroundStyle(overdue ? palette.urgentRed : .secondary)
+                                        .lineLimit(1)
+                                        .layoutPriority(1)
                                 }
                             }
 
@@ -104,8 +106,8 @@ struct MenuBarPopoverView: View {
                                     .font(.caption2.weight(.semibold))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
-                                    .background(RadarPalette.activeBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
-                                    .foregroundStyle(RadarPalette.activeBlue)
+                                    .background(palette.activeBlue.opacity(0.13), in: RoundedRectangle(cornerRadius: 5))
+                                    .foregroundStyle(palette.activeBlue)
                             }
                             .buttonStyle(TactileButtonStyle())
 
@@ -130,7 +132,7 @@ struct MenuBarPopoverView: View {
                         .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
-                                .stroke(overdue ? RadarPalette.urgentRed.opacity(0.35) : palette.hairlineBorder, lineWidth: 1)
+                                .stroke(overdue ? palette.urgentRed.opacity(0.35) : palette.hairlineBorder, lineWidth: 1)
                         )
                     }
                 }

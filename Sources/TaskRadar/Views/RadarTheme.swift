@@ -58,7 +58,7 @@ struct RadarPalette {
     var columnBackground: Color {
         scheme == .dark
             ? Color(red: 0.078, green: 0.090, blue: 0.118)
-            : Color(red: 0.935, green: 0.943, blue: 0.960)
+            : Color(red: 0.930, green: 0.938, blue: 0.955)
     }
 
     var cardBackground: Color {
@@ -70,23 +70,54 @@ struct RadarPalette {
     var cardSelectedBackground: Color {
         scheme == .dark
             ? Color(red: 0.130, green: 0.155, blue: 0.215)
-            : Color(red: 0.935, green: 0.962, blue: 1.0)
+            : Color(red: 0.915, green: 0.948, blue: 1.0)
     }
 
     var hairlineBorder: Color {
-        scheme == .dark ? Color.white.opacity(0.085) : Color.black.opacity(0.08)
+        scheme == .dark ? Color.white.opacity(0.085) : Color.black.opacity(0.09)
     }
 
     var subtleSurface: Color {
-        scheme == .dark ? Color.white.opacity(0.055) : Color.black.opacity(0.045)
+        scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.055)
     }
 
-    static let urgentRed = Color(red: 0.973, green: 0.318, blue: 0.286)
-    static let warningAmber = Color(red: 0.878, green: 0.620, blue: 0.133)
-    static let activeBlue = Color(red: 0.220, green: 0.545, blue: 0.992)
-    static let doneGreen = Color(red: 0.180, green: 0.627, blue: 0.263)
+    var urgentRed: Color {
+        scheme == .dark
+            ? Color(red: 0.973, green: 0.318, blue: 0.286)
+            : Color(red: 0.780, green: 0.145, blue: 0.145)
+    }
 
-    static func urgencyColor(for task: TaskItem, at now: Date) -> Color {
+    var urgentBadgeFill: Color {
+        scheme == .dark
+            ? Color(red: 0.920, green: 0.250, blue: 0.230)
+            : Color(red: 0.760, green: 0.120, blue: 0.120)
+    }
+
+    var warningAmber: Color {
+        scheme == .dark
+            ? Color(red: 0.910, green: 0.660, blue: 0.180)
+            : Color(red: 0.640, green: 0.360, blue: 0.000)
+    }
+
+    var activeBlue: Color {
+        scheme == .dark
+            ? Color(red: 0.290, green: 0.600, blue: 1.000)
+            : Color(red: 0.045, green: 0.365, blue: 0.840)
+    }
+
+    var doneGreen: Color {
+        scheme == .dark
+            ? Color(red: 0.230, green: 0.720, blue: 0.340)
+            : Color(red: 0.100, green: 0.480, blue: 0.200)
+    }
+
+    var progressIndigo: Color {
+        scheme == .dark
+            ? Color(red: 0.56, green: 0.54, blue: 1.0)
+            : Color(red: 0.26, green: 0.22, blue: 0.79)
+    }
+
+    func urgencyColor(for task: TaskItem, at now: Date) -> Color {
         if !task.status.isActive { return doneGreen }
         let silence = task.silenceDuration(at: now)
         if silence >= nagIntervalSeconds { return urgentRed }
@@ -94,15 +125,21 @@ struct RadarPalette {
         return activeBlue
     }
 
-    static func statusColor(for status: TaskStatus) -> Color {
+    func statusColor(for status: TaskStatus) -> Color {
         switch status {
         case .new: return activeBlue
-        case .inProgress: return Color(red: 0.45, green: 0.43, blue: 0.98)
+        case .inProgress: return progressIndigo
         case .waiting: return warningAmber
         case .blocked: return urgentRed
         case .done: return doneGreen
         }
     }
+
+    // Legacy static fallbacks kept for concise calls without scheme context where needed
+    static let urgentRed = Color(red: 0.920, green: 0.250, blue: 0.230)
+    static let warningAmber = Color(red: 0.878, green: 0.620, blue: 0.133)
+    static let activeBlue = Color(red: 0.220, green: 0.545, blue: 0.992)
+    static let doneGreen = Color(red: 0.180, green: 0.627, blue: 0.263)
 }
 
 struct TactileButtonStyle: ButtonStyle {

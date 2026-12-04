@@ -452,4 +452,14 @@ private func makeStore(
     store.selectedAssignee = "ЮНУ"
     #expect(store.tasks(for: .inProgress).isEmpty)
     #expect(store.tasks(for: .waiting).map(\.id) == [overdueWaiting.id, newerWaiting.id])
+
+    store.selectedAssignee = nil
+    store.searchQuery = "ЮНУ"
+    #expect(store.tasks(for: .waiting).map(\.id) == [overdueWaiting.id, newerWaiting.id])
+    #expect(store.tasks(for: .inProgress).isEmpty)
+
+    // When all remaining active tasks are overdue, soonestRemainingSeconds is nil.
+    await store.updateStatus(taskID: freshInProgress.id, status: .done)
+    await store.updateStatus(taskID: newerWaiting.id, status: .done)
+    #expect(store.soonestRemainingSeconds == nil)
 }

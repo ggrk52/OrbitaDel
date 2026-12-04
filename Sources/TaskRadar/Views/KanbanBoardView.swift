@@ -14,31 +14,38 @@ struct KanbanBoardView: View {
     private let boardStatuses: [TaskStatus] = [.new, .inProgress, .waiting, .blocked]
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(boardStatuses) { status in
-                    columnView(for: status)
+        GeometryReader { proxy in
+            let available = max(0, proxy.size.width - 28 - CGFloat(boardStatuses.count - 1) * 10)
+            let columnWidth = max(210, available / CGFloat(boardStatuses.count))
+
+            ScrollView(.horizontal, showsIndicators: true) {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(boardStatuses) { status in
+                        columnView(for: status, width: columnWidth)
+                    }
                 }
+                .padding(14)
+                .frame(minHeight: proxy.size.height, alignment: .top)
             }
-            .padding(14)
         }
         .background(palette.canvasBackground)
     }
 
-    private func columnView(for status: TaskStatus) -> some View {
+    private func columnView(for status: TaskStatus, width: CGFloat) -> some View {
         let columnTasks = store.tasks(for: status)
         let overdueInColumn = columnTasks.count { $0.isOverdue(at: store.now) }
         let isTargeted = targetedStatus == status
-        let statusColor = RadarPalette.statusColor(for: status)
+        let statusColor = palette.statusColor(for: status)
 
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 Circle()
                     .fill(statusColor)
                     .frame(width: 8, height: 8)
 
                 Text(status.displayName)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
 
                 Text("\(columnTasks.count)")
                     .font(.caption.monospacedDigit().weight(.semibold))
@@ -48,15 +55,15 @@ struct KanbanBoardView: View {
                     .foregroundStyle(.secondary)
 
                 if overdueInColumn > 0 {
-                    Text("\(overdueInColumn) горит")
-                        .font(.caption2.monospacedDigit().weight(.semibold))
+                    Text("\(overdueInColumn)")
+                        .font(.caption2.monospacedDigit().weight(.bold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(RadarPalette.urgentRed.opacity(0.18), in: Capsule())
-                        .foregroundStyle(RadarPalette.urgentRed)
+                        .background(palette.urgentBadgeFill, in: Capsule())
+                        .foregroundStyle(.white)
                 }
 
-                Spacer()
+                Spacer(minLength: 2)
 
                 Button {
                     onAddTaskInStatus(status)
@@ -109,7 +116,7 @@ struct KanbanBoardView: View {
             }
         }
         .padding(10)
-        .frame(width: 256)
+        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(
             isTargeted ? statusColor.opacity(0.08) : palette.columnBackground,
@@ -147,7 +154,7 @@ private struct KanbanCardView: View {
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
     private var silence: TimeInterval { task.silenceDuration(at: store.now) }
     private var isOverdue: Bool { task.isOverdue(at: store.now) }
-    private var urgencyColor: Color { RadarPalette.urgencyColor(for: task, at: store.now) }
+    private var urgencyColor: Color { palette.urgencyColor(for: task, at: store.now) }
 
     private var directSubtasks: [TaskItem] { store.subtasks(of: task.id) }
     private var continuationCount: Int { store.continuations(of: task.id).count }
@@ -175,9 +182,13 @@ private struct KanbanCardView: View {
                     if !directSubtasks.isEmpty {
                         let open = directSubtasks.count { $0.status.isActive }
                         Label("\(open)/\(directSubtasks.count)", systemImage: "list.bullet.indent")
+                            .lineLimit(1)
+                            .layoutPriority(1)
                     }
                     if continuationCount > 0 {
                         Label("→ \(continuationCount)", systemImage: "arrow.right")
+                            .lineLimit(1)
+                            .layoutPriority(1)
                     }
                 }
                 .font(.caption2)
@@ -211,7 +222,9 @@ private struct KanbanCardView: View {
                 Text(isOverdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(max(0, nagIntervalSeconds - silence)))")
                     .font(.caption2.monospacedDigit())
                     .fontWeight(isOverdue ? .bold : .regular)
-                    .foregroundStyle(isOverdue ? RadarPalette.urgentRed : .secondary)
+                    .foregroundStyle(isOverdue ? palette.urgentRed : .secondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
             }
 
             HStack(spacing: 6) {
@@ -222,8 +235,8 @@ private struct KanbanCardView: View {
                         .font(.caption2.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
-                        .background(RadarPalette.activeBlue.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                        .foregroundStyle(RadarPalette.activeBlue)
+                        .background(palette.activeBlue.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle(palette.activeBlue)
                 }
                 .buttonStyle(TactileButtonStyle())
 
@@ -257,7 +270,7 @@ private struct KanbanCardView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10)
                 .stroke(
-                    isSelected ? RadarPalette.activeBlue.opacity(0.7) : (isOverdue ? RadarPalette.urgentRed.opacity(0.45) : palette.hairlineBorder),
+                    isSelected ? palette.activeBlue.opacity(0.75) : (isOverdue ? palette.urgentRed.opacity(0.45) : palette.hairlineBorder),
                     lineWidth: isSelected ? 1.5 : 1
                 )
         )
