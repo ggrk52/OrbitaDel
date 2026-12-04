@@ -95,7 +95,7 @@ struct MainWindowView: View {
             .background {
                 Group {
                     Button("") {
-                        setViewMode(viewMode == .radar ? .board : .radar)
+                        setViewMode(viewMode == .radar ? .board : .radar, animated: false)
                     }
                     .keyboardShortcut("\\", modifiers: .command)
 
@@ -152,11 +152,9 @@ struct MainWindowView: View {
                         navigateToTask(target)
                     }
                 )
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
                 .zIndex(50)
             }
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 1.0), value: showingCommandPalette)
         .sheet(isPresented: $showingNewTaskSheet) {
             newTaskSheet
         }
@@ -390,11 +388,15 @@ struct MainWindowView: View {
     private var radarListContent: some View {
         let rows = store.visibleTreeRows(collapsedParentIDs: collapsedParentIDs)
         if rows.isEmpty {
-            ContentUnavailableView {
-                Label("Нет задач", systemImage: "tray")
-            } description: {
+            VStack(spacing: 14) {
+                OrbitPulseLogoMark(size: 48)
+                Text("Нет задач")
+                    .font(.title3.weight(.semibold))
                 Text("Нажмите ⌘N, ⌘K или ⌥Space из любого окна, чтобы быстро добавить задачу.")
-            } actions: {
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 320)
                 Button("Добавить задачу") {
                     newStatus = .waiting
                     showingNewTaskSheet = true
@@ -460,11 +462,17 @@ struct MainWindowView: View {
             )
             .id(task.id)
         } else {
-            ContentUnavailableView(
-                "Выберите задачу",
-                systemImage: "checklist",
-                description: Text("Нажмите ⌘K для быстрого перехода, ⌘⇧P для пинга или кликните по задаче.")
-            )
+            VStack(spacing: 12) {
+                OrbitPulseLogoMark(size: 42)
+                Text("Выберите задачу")
+                    .font(.headline)
+                Text("Нажмите ⌘K для быстрого перехода, ⌘⇧P для пинга или кликните по задаче.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 260)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.canvasBackground)
         }
     }

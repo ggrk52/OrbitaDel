@@ -8,6 +8,8 @@ struct KanbanBoardView: View {
     let onAddTaskInStatus: (TaskStatus) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
     @State private var targetedStatus: TaskStatus?
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
@@ -150,6 +152,8 @@ private struct KanbanCardView: View {
     let onMarkDone: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
     private var silence: TimeInterval { task.silenceDuration(at: store.now) }
@@ -228,30 +232,16 @@ private struct KanbanCardView: View {
             }
 
             HStack(spacing: 6) {
-                Button {
-                    onPing()
-                } label: {
-                    Label("Пнул", systemImage: "bell.badge")
-                        .font(.caption2.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                        .background(palette.activeBlue.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
-                        .foregroundStyle(palette.activeBlue)
-                }
-                .buttonStyle(TactileButtonStyle())
+                PingActionButton(
+                    compact: false,
+                    fullWidth: true,
+                    onPing: onPing
+                )
 
-                Button {
-                    onMarkDone()
-                } label: {
-                    Image(systemName: "checkmark")
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 6))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(TactileButtonStyle())
-                .help("Отметить выполненной")
+                CompleteActionButton(
+                    compact: false,
+                    onComplete: onMarkDone
+                )
             }
         }
         .padding(10)
@@ -270,10 +260,18 @@ private struct KanbanCardView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 10)
                 .stroke(
-                    isSelected ? palette.activeBlue.opacity(0.75) : (isOverdue ? palette.urgentRed.opacity(0.45) : palette.hairlineBorder),
+                    isSelected
+                        ? palette.activeBlue.opacity(0.75)
+                        : (isHovered
+                            ? palette.activeBlue.opacity(0.38)
+                            : (isOverdue ? palette.urgentRed.opacity(0.45) : palette.hairlineBorder)),
                     lineWidth: isSelected ? 1.5 : 1
                 )
         )
+        .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isHovered)
+        .onHover { hovering in
+            isHovered = hovering
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
     }

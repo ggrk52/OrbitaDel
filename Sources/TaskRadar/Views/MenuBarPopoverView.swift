@@ -24,8 +24,9 @@ struct MenuBarPopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("TaskRadar", systemImage: "bolt.badge.clock")
+            HStack(spacing: 8) {
+                OrbitPulseLogoMark(size: 20)
+                Text("TaskRadar")
                     .font(.headline)
                 Spacer()
                 if store.overdueCount > 0 {
@@ -99,34 +100,18 @@ struct MenuBarPopoverView: View {
 
                             Spacer(minLength: 4)
 
-                            Button {
+                            PingActionButton(compact: true) {
                                 Task { await store.recordPing(taskID: task.id) }
-                            } label: {
-                                Text("Пнул")
-                                    .font(.caption2.weight(.semibold))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(palette.activeBlue.opacity(0.13), in: RoundedRectangle(cornerRadius: 5))
-                                    .foregroundStyle(palette.activeBlue)
                             }
-                            .buttonStyle(TactileButtonStyle())
 
-                            Button {
+                            CompleteActionButton(compact: true) {
                                 let openCount = store.openSubtaskCount(of: task.id)
                                 if openCount > 0 {
                                     pendingDonePrompt = (task, openCount)
                                 } else {
                                     Task { await store.updateStatus(taskID: task.id, status: .done) }
                                 }
-                            } label: {
-                                Image(systemName: "checkmark")
-                                    .font(.caption2.weight(.bold))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 3)
-                                    .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
-                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(TactileButtonStyle())
                         }
                         .padding(7)
                         .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))

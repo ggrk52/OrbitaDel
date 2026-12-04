@@ -11,7 +11,7 @@ enum AppAppearanceMode: String, CaseIterable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .system: return "Системная"
-        case .dark: return "Тёмная (Графит)"
+        case .dark: return "Тёмная (Obsidian)"
         case .light: return "Светлая"
         }
     }
@@ -49,65 +49,71 @@ enum WorkspaceViewMode: String, CaseIterable, Identifiable, Sendable {
 struct RadarPalette {
     let scheme: ColorScheme
 
+    // Orbit Pulse brand surfaces
     var canvasBackground: Color {
         scheme == .dark
-            ? Color(red: 0.055, green: 0.063, blue: 0.082)
-            : Color(red: 0.962, green: 0.968, blue: 0.980)
+            ? Color(red: 0.043, green: 0.055, blue: 0.086) // #0B0E16 Obsidian
+            : Color(red: 0.960, green: 0.968, blue: 0.982)
     }
 
     var columnBackground: Color {
         scheme == .dark
-            ? Color(red: 0.078, green: 0.090, blue: 0.118)
-            : Color(red: 0.930, green: 0.938, blue: 0.955)
+            ? Color(red: 0.063, green: 0.080, blue: 0.122)
+            : Color(red: 0.928, green: 0.938, blue: 0.956)
     }
 
     var cardBackground: Color {
         scheme == .dark
-            ? Color(red: 0.102, green: 0.118, blue: 0.153)
+            ? Color(red: 0.086, green: 0.108, blue: 0.165)
             : Color.white
     }
 
     var cardSelectedBackground: Color {
         scheme == .dark
-            ? Color(red: 0.130, green: 0.155, blue: 0.215)
-            : Color(red: 0.915, green: 0.948, blue: 1.0)
+            ? Color(red: 0.115, green: 0.148, blue: 0.228)
+            : Color(red: 0.910, green: 0.946, blue: 1.0)
     }
 
     var hairlineBorder: Color {
-        scheme == .dark ? Color.white.opacity(0.085) : Color.black.opacity(0.09)
+        scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.09)
     }
 
     var subtleSurface: Color {
-        scheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.055)
+        scheme == .dark ? Color.white.opacity(0.065) : Color.black.opacity(0.055)
     }
 
+    // Orbit Pulse accents: Cobalt + Coral + Soft Gold
     var urgentRed: Color {
         scheme == .dark
-            ? Color(red: 0.973, green: 0.318, blue: 0.286)
+            ? Color(red: 1.000, green: 0.420, blue: 0.341) // #FF6B57 Coral
             : Color(red: 0.780, green: 0.145, blue: 0.145)
     }
 
     var urgentBadgeFill: Color {
         scheme == .dark
-            ? Color(red: 0.920, green: 0.250, blue: 0.230)
+            ? Color(red: 0.925, green: 0.300, blue: 0.240)
             : Color(red: 0.760, green: 0.120, blue: 0.120)
     }
 
     var warningAmber: Color {
         scheme == .dark
-            ? Color(red: 0.910, green: 0.660, blue: 0.180)
+            ? Color(red: 0.949, green: 0.663, blue: 0.231) // #F2A93B
             : Color(red: 0.640, green: 0.360, blue: 0.000)
     }
 
     var activeBlue: Color {
         scheme == .dark
-            ? Color(red: 0.290, green: 0.600, blue: 1.000)
+            ? Color(red: 0.220, green: 0.545, blue: 0.992) // #388BFD Cobalt
             : Color(red: 0.045, green: 0.365, blue: 0.840)
+    }
+
+    var cobaltSky: Color {
+        Color(red: 0.475, green: 0.753, blue: 1.000) // #79C0FF
     }
 
     var doneGreen: Color {
         scheme == .dark
-            ? Color(red: 0.230, green: 0.720, blue: 0.340)
+            ? Color(red: 0.230, green: 0.730, blue: 0.380)
             : Color(red: 0.100, green: 0.480, blue: 0.200)
     }
 
@@ -134,12 +140,13 @@ struct RadarPalette {
         case .done: return doneGreen
         }
     }
+}
 
-    // Legacy static fallbacks kept for concise calls without scheme context where needed
-    static let urgentRed = Color(red: 0.920, green: 0.250, blue: 0.230)
-    static let warningAmber = Color(red: 0.878, green: 0.620, blue: 0.133)
-    static let activeBlue = Color(red: 0.220, green: 0.545, blue: 0.992)
-    static let doneGreen = Color(red: 0.180, green: 0.627, blue: 0.263)
+enum RadarMotion {
+    static let snappyEaseOut = Animation.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.18)
+    static let pressSpring = Animation.spring(response: 0.18, dampingFraction: 1.0)
+    static let uiSpring = Animation.spring(response: 0.26, dampingFraction: 1.0)
+    static let ringSpring = Animation.spring(response: 0.32, dampingFraction: 1.0)
 }
 
 struct TactileButtonStyle: ButtonStyle {
@@ -148,10 +155,7 @@ struct TactileButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
-            .opacity(configuration.isPressed ? 0.82 : 1.0)
-            .animation(
-                reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 1.0),
-                value: configuration.isPressed
-            )
+            .opacity(configuration.isPressed ? 0.84 : 1.0)
+            .animation(reduceMotion ? nil : RadarMotion.pressSpring, value: configuration.isPressed)
     }
 }

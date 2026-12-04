@@ -130,36 +130,17 @@ struct TaskRowView: View {
                     Spacer()
 
                     if task.status.isActive {
-                        Button {
-                            onPing()
-                        } label: {
-                            Text("Пнул")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(
-                                    isSelected ? Color.white.opacity(0.24) : palette.activeBlue.opacity(0.13),
-                                    in: RoundedRectangle(cornerRadius: 5)
-                                )
-                                .foregroundStyle(isSelected ? Color.white : palette.activeBlue)
-                        }
-                        .buttonStyle(TactileButtonStyle())
+                        PingActionButton(
+                            compact: true,
+                            invertedOnSelection: isSelected,
+                            onPing: onPing
+                        )
 
-                        Button {
-                            onMarkDone()
-                        } label: {
-                            Image(systemName: "checkmark")
-                                .font(.caption2.weight(.bold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(
-                                    isSelected ? Color.white.opacity(0.20) : palette.subtleSurface,
-                                    in: RoundedRectangle(cornerRadius: 5)
-                                )
-                                .foregroundStyle(isSelected ? .white : .secondary)
-                        }
-                        .buttonStyle(TactileButtonStyle())
-                        .help("Отметить выполненной")
+                        CompleteActionButton(
+                            compact: true,
+                            invertedOnSelection: isSelected,
+                            onComplete: onMarkDone
+                        )
                     }
                 }
 

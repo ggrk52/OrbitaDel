@@ -213,10 +213,11 @@ struct TaskRadarApp: App {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: controller.store.overdueCount > 0 ? "exclamationmark.circle.fill" : "bolt.badge.clock")
+                Image(nsImage: OrbitPulseMenuBarIcon.makeTemplateImage())
                 if controller.store.overdueCount > 0 {
                     Text("\(controller.store.overdueCount)")
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                 }
             }
         }

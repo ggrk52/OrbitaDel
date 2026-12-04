@@ -14,6 +14,20 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                HStack(spacing: 14) {
+                    OrbitPulseLogoMark(size: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("TaskRadar")
+                            .font(.title3.weight(.bold))
+                        Text("Контроль параллельных задач · 4ч радар 24/7")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
             Section("Оформление") {
                 Picker("Тема", selection: $appearanceMode) {
                     ForEach(AppAppearanceMode.allCases) { mode in
@@ -86,7 +100,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 390)
+        .frame(width: 460, height: 450)
         .task {
             authStatus = await notificationClient.currentAuthorizationStatus()
         }

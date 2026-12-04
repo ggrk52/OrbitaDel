@@ -70,36 +70,80 @@ for (filename, px) in specs {
     let s = CGFloat(px)
     let inset = s * 0.08
     let rect = NSRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
-    let path = NSBezierPath(roundedRect: rect, xRadius: s * 0.22, yRadius: s * 0.22)
+    let path = NSBezierPath(roundedRect: rect, xRadius: s * 0.225, yRadius: s * 0.225)
 
+    // Obsidian squircle backdrop (#172033 -> #0B0E16)
     let gradient = NSGradient(
         colors: [
-            NSColor(calibratedRed: 0.08, green: 0.14, blue: 0.28, alpha: 1),
-            NSColor(calibratedRed: 0.14, green: 0.34, blue: 0.68, alpha: 1)
+            NSColor(calibratedRed: 0.090, green: 0.125, blue: 0.200, alpha: 1),
+            NSColor(calibratedRed: 0.043, green: 0.055, blue: 0.086, alpha: 1)
         ]
     )!
     gradient.draw(in: path, angle: -55)
 
-    NSColor.white.withAlphaComponent(0.22).setStroke()
-    for factor in [0.62, 0.40] {
-        let r = (s - 2 * inset) * factor
-        let ringRect = NSRect(x: (s - r) / 2, y: (s - r) / 2, width: r, height: r)
-        let ring = NSBezierPath(ovalIn: ringRect)
-        ring.lineWidth = max(1, s * 0.025)
-        ring.stroke()
+    // Fine inner rim highlight
+    NSColor.white.withAlphaComponent(0.14).setStroke()
+    path.lineWidth = max(1, s * 0.014)
+    path.stroke()
+
+    let center = NSPoint(x: s * 0.5, y: s * 0.5)
+    let orbitRadius = s * 0.275
+
+    // Subtle full orbital track
+    NSColor.white.withAlphaComponent(0.10).setStroke()
+    let track = NSBezierPath()
+    track.appendArc(withCenter: center, radius: orbitRadius, startAngle: 0, endAngle: 360, clockwise: false)
+    track.lineWidth = max(1, s * 0.018)
+    track.stroke()
+
+    // 270-degree cobalt countdown sweep (12 o'clock clockwise to 9 o'clock in Cocoa coords: 90 -> 180 clockwise)
+    let arcPath = NSBezierPath()
+    arcPath.appendArc(withCenter: center, radius: orbitRadius, startAngle: 90, endAngle: 180, clockwise: true)
+    arcPath.lineWidth = max(2, s * 0.056)
+    arcPath.lineCapStyle = .round
+    if let ctx = NSGraphicsContext.current?.cgContext {
+        ctx.saveGState()
+        let stroked = arcPath.cgPath.copy(
+            strokingWithWidth: arcPath.lineWidth,
+            lineCap: .round,
+            lineJoin: .round,
+            miterLimit: 4
+        )
+        ctx.addPath(stroked)
+        ctx.clip()
+        let cgColors = [
+            NSColor(calibratedRed: 0.475, green: 0.753, blue: 1.000, alpha: 1).cgColor,
+            NSColor(calibratedRed: 0.220, green: 0.545, blue: 0.992, alpha: 1).cgColor
+        ] as CFArray
+        let cgGrad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cgColors, locations: [0, 1])!
+        ctx.drawLinearGradient(
+            cgGrad,
+            start: NSPoint(x: center.x, y: center.y + orbitRadius),
+            end: NSPoint(x: center.x - orbitRadius, y: center.y - orbitRadius * 0.3),
+            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+        )
+        ctx.restoreGState()
     }
 
-    // Center bolt
-    let bolt = NSBezierPath()
-    bolt.move(to: NSPoint(x: s * 0.54, y: s * 0.74))
-    bolt.line(to: NSPoint(x: s * 0.38, y: s * 0.49))
-    bolt.line(to: NSPoint(x: s * 0.51, y: s * 0.49))
-    bolt.line(to: NSPoint(x: s * 0.45, y: s * 0.26))
-    bolt.line(to: NSPoint(x: s * 0.63, y: s * 0.52))
-    bolt.line(to: NSPoint(x: s * 0.50, y: s * 0.52))
-    bolt.close()
-    NSColor(calibratedRed: 1.0, green: 0.80, blue: 0.22, alpha: 1).setFill()
-    bolt.fill()
+    // Central beacon dot (#F0F6FC)
+    let beaconR = s * 0.075
+    let beaconRect = NSRect(x: center.x - beaconR, y: center.y - beaconR, width: beaconR * 2, height: beaconR * 2)
+    NSColor(calibratedRed: 0.941, green: 0.965, blue: 0.988, alpha: 1).setFill()
+    NSBezierPath(ovalIn: beaconRect).fill()
+
+    // Coral signal node at 9 o'clock (#FF6B57) with soft halo ring
+    let nodeCenter = NSPoint(x: center.x - orbitRadius, y: center.y)
+    let haloR = s * 0.095
+    let haloRect = NSRect(x: nodeCenter.x - haloR, y: nodeCenter.y - haloR, width: haloR * 2, height: haloR * 2)
+    NSColor(calibratedRed: 1.000, green: 0.420, blue: 0.341, alpha: 0.35).setStroke()
+    let haloPath = NSBezierPath(ovalIn: haloRect)
+    haloPath.lineWidth = max(1, s * 0.018)
+    haloPath.stroke()
+
+    let nodeR = s * 0.060
+    let nodeRect = NSRect(x: nodeCenter.x - nodeR, y: nodeCenter.y - nodeR, width: nodeR * 2, height: nodeR * 2)
+    NSColor(calibratedRed: 1.000, green: 0.420, blue: 0.341, alpha: 1).setFill()
+    NSBezierPath(ovalIn: nodeRect).fill()
 
     NSGraphicsContext.restoreGraphicsState()
 

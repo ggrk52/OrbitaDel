@@ -1,5 +1,108 @@
+import AppKit
 import SwiftUI
 import TaskRadarCore
+
+/// Brand mark for TaskRadar ("Orbit Pulse"): 270° cobalt countdown arc, central beacon dot, and coral signal node.
+struct OrbitPulseLogoMark: View {
+    var size: CGFloat = 24
+    var showBackdrop: Bool = true
+
+    var body: some View {
+        ZStack {
+            if showBackdrop {
+                RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.090, green: 0.125, blue: 0.200),
+                                Color(red: 0.043, green: 0.055, blue: 0.086)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                            .stroke(Color.white.opacity(0.16), lineWidth: max(0.75, size * 0.02))
+                    )
+            }
+
+            let orbitSize = size * (showBackdrop ? 0.62 : 0.78)
+            let strokeWidth = max(1.6, size * (showBackdrop ? 0.065 : 0.09))
+
+            Circle()
+                .stroke(
+                    showBackdrop ? Color.white.opacity(0.12) : Color.primary.opacity(0.14),
+                    lineWidth: max(1, strokeWidth * 0.36)
+                )
+                .frame(width: orbitSize, height: orbitSize)
+
+            // 270° orbit arc starting at 12 o'clock clockwise to 9 o'clock
+            Circle()
+                .trim(from: 0, to: 0.75)
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.475, green: 0.753, blue: 1.000),
+                            Color(red: 0.220, green: 0.545, blue: 0.992)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottomLeading
+                    ),
+                    style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: orbitSize, height: orbitSize)
+
+            // Central beacon dot
+            Circle()
+                .fill(showBackdrop ? Color(red: 0.941, green: 0.965, blue: 0.988) : Color.primary)
+                .frame(width: size * 0.18, height: size * 0.18)
+
+            // Coral signal node at 9 o'clock
+            ZStack {
+                Circle()
+                    .stroke(Color(red: 1.0, green: 0.42, blue: 0.341).opacity(0.38), lineWidth: max(1, strokeWidth * 0.35))
+                    .frame(width: size * 0.22, height: size * 0.22)
+                Circle()
+                    .fill(Color(red: 1.0, green: 0.42, blue: 0.341))
+                    .frame(width: size * 0.14, height: size * 0.14)
+            }
+            .offset(x: -orbitSize * 0.5)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+enum OrbitPulseMenuBarIcon {
+    @MainActor
+    static func makeTemplateImage() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: false) { rect in
+            let center = NSPoint(x: rect.midX, y: rect.midY)
+            let radius: CGFloat = 6.2
+
+            NSColor.labelColor.setStroke()
+            let arc = NSBezierPath()
+            // 270-degree sweep from 90° clockwise to 180° (Cocoa degrees: 90 -> 0 -> 270 -> 180)
+            arc.appendArc(withCenter: center, radius: radius, startAngle: 90, endAngle: 180, clockwise: true)
+            arc.lineWidth = 2.0
+            arc.lineCapStyle = .round
+            arc.stroke()
+
+            NSColor.labelColor.setFill()
+            let dotRect = NSRect(x: center.x - 2.0, y: center.y - 2.0, width: 4.0, height: 4.0)
+            NSBezierPath(ovalIn: dotRect).fill()
+
+            let nodeCenter = NSPoint(x: center.x - radius, y: center.y)
+            let nodeRect = NSRect(x: nodeCenter.x - 1.85, y: nodeCenter.y - 1.85, width: 3.7, height: 3.7)
+            NSBezierPath(ovalIn: nodeRect).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}
 
 struct PingProgressRing: View {
     let task: TaskItem
@@ -9,6 +112,9 @@ struct PingProgressRing: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulseActive = false
+    @State private var rippleTrigger = false
+    @State private var previousUpdatedAt: Date?
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -17,9 +123,13 @@ struct PingProgressRing: View {
         return min(1.0, max(0.06, task.silenceDuration(at: now) / nagIntervalSeconds))
     }
 
+    private var isOverdue: Bool {
+        task.isOverdue(at: now)
+    }
+
     private var color: Color {
         if invertedOnSelection {
-            return task.isOverdue(at: now) ? Color(red: 1.0, green: 0.72, blue: 0.70) : .white
+            return isOverdue ? Color(red: 1.0, green: 0.72, blue: 0.70) : .white
         }
         return palette.urgencyColor(for: task, at: now)
     }
@@ -30,7 +140,29 @@ struct PingProgressRing: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: size))
                     .foregroundStyle(invertedOnSelection ? .white : palette.doneGreen)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
             } else {
+                if isOverdue && !reduceMotion {
+                    Circle()
+                        .stroke(color.opacity(pulseActive ? 0.05 : 0.42), lineWidth: 1.5)
+                        .frame(width: size, height: size)
+                        .scaleEffect(pulseActive ? 1.48 : 0.98)
+                        .animation(
+                            .easeOut(duration: 2.2).repeatForever(autoreverses: false),
+                            value: pulseActive
+                        )
+                        .onAppear { pulseActive = true }
+                }
+
+                if rippleTrigger && !reduceMotion {
+                    Circle()
+                        .stroke(palette.activeBlue.opacity(0.65), lineWidth: 1.8)
+                        .frame(width: size, height: size)
+                        .scaleEffect(1.65)
+                        .opacity(0)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+
                 Circle()
                     .stroke(color.opacity(invertedOnSelection ? 0.35 : 0.22), lineWidth: 2.2)
                     .frame(width: size, height: size)
@@ -40,12 +172,9 @@ struct PingProgressRing: View {
                     .stroke(color, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .frame(width: size, height: size)
-                    .animation(
-                        reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 1.0),
-                        value: progress
-                    )
+                    .animation(reduceMotion ? nil : RadarMotion.ringSpring, value: progress)
 
-                if task.isOverdue(at: now) {
+                if isOverdue {
                     Circle()
                         .fill(color)
                         .frame(width: size * 0.38, height: size * 0.38)
@@ -53,6 +182,110 @@ struct PingProgressRing: View {
             }
         }
         .frame(width: size, height: size)
+        .onAppear {
+            previousUpdatedAt = task.lastUpdatedAt
+        }
+        .onChange(of: task.lastUpdatedAt) { oldVal, newVal in
+            guard newVal > oldVal, !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.42)) {
+                rippleTrigger = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                rippleTrigger = false
+            }
+        }
+    }
+}
+
+/// Shared tactile "Пнул" button with crisp morphing confirmation ("Пнул" → "✓ 4ч").
+struct PingActionButton: View {
+    var compact: Bool = false
+    var fullWidth: Bool = false
+    var invertedOnSelection: Bool = false
+    let onPing: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var justPinged = false
+
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+
+    var body: some View {
+        Button {
+            triggerPing()
+        } label: {
+            HStack(spacing: 4) {
+                if justPinged {
+                    Image(systemName: "checkmark")
+                        .font(.caption2.weight(.bold))
+                    Text("4ч")
+                } else {
+                    if !compact {
+                        Image(systemName: "bell.badge")
+                            .font(.caption2)
+                    }
+                    Text("Пнул")
+                }
+            }
+            .font(.caption2.weight(.semibold))
+            .frame(maxWidth: fullWidth ? .infinity : nil)
+            .padding(.horizontal, compact ? 8 : 9)
+            .padding(.vertical, compact ? 3 : 4)
+            .background(
+                backgroundColor,
+                in: RoundedRectangle(cornerRadius: compact ? 5 : 6)
+            )
+            .foregroundStyle(foregroundColor)
+            .blur(radius: 0)
+            .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: justPinged)
+        }
+        .buttonStyle(TactileButtonStyle())
+    }
+
+    private var backgroundColor: Color {
+        if invertedOnSelection {
+            return justPinged ? Color.white.opacity(0.34) : Color.white.opacity(0.24)
+        }
+        return justPinged ? palette.doneGreen.opacity(0.18) : palette.activeBlue.opacity(0.13)
+    }
+
+    private var foregroundColor: Color {
+        if invertedOnSelection { return .white }
+        return justPinged ? palette.doneGreen : palette.activeBlue
+    }
+
+    private func triggerPing() {
+        onPing()
+        guard !reduceMotion else { return }
+        justPinged = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
+            justPinged = false
+        }
+    }
+}
+
+struct CompleteActionButton: View {
+    var compact: Bool = true
+    var invertedOnSelection: Bool = false
+    let onComplete: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+
+    var body: some View {
+        Button(action: onComplete) {
+            Image(systemName: "checkmark")
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, compact ? 7 : 9)
+                .padding(.vertical, compact ? 3 : 4)
+                .background(
+                    invertedOnSelection ? Color.white.opacity(0.20) : palette.subtleSurface,
+                    in: RoundedRectangle(cornerRadius: compact ? 5 : 6)
+                )
+                .foregroundStyle(invertedOnSelection ? Color.white : Color.secondary)
+        }
+        .buttonStyle(TactileButtonStyle())
+        .help("Отметить выполненной")
     }
 }
 
@@ -202,6 +435,7 @@ struct PulseHeaderBar: View {
                 Text(value)
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(isActive ? accent : .primary)
+                    .contentTransition(.numericText())
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
