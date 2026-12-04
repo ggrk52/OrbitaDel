@@ -10,7 +10,6 @@ struct QuickCapturePanelView: View {
     @State private var assignee = ""
     @State private var project = ""
     @State private var status: TaskStatus = .waiting
-    @FocusState private var titleFocused: Bool
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -29,20 +28,34 @@ struct QuickCapturePanelView: View {
                     .foregroundStyle(.secondary)
             }
 
-            TextField("Например: разобраться с ЮНУ по API заказов…", text: $title)
-                .textFieldStyle(.roundedBorder)
-                .font(.body)
-                .focused($titleFocused)
-                .onSubmit(saveAndClose)
+            ExpandingTextInput(
+                placeholder: "Например: разобраться с ЮНУ по API заказов…",
+                text: $title,
+                minLines: 2,
+                maxLines: 8,
+                font: .body,
+                autoFocus: true,
+                onSubmit: saveAndClose
+            )
 
             HStack(spacing: 8) {
-                TextField("Кого пинать (ЮНУ)", text: $assignee)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(saveAndClose)
+                ExpandingTextInput(
+                    placeholder: "Кого пинать (ЮНУ)",
+                    text: $assignee,
+                    minLines: 1,
+                    maxLines: 2,
+                    font: .callout,
+                    onSubmit: saveAndClose
+                )
 
-                TextField("Проект", text: $project)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(saveAndClose)
+                ExpandingTextInput(
+                    placeholder: "Проект",
+                    text: $project,
+                    minLines: 1,
+                    maxLines: 2,
+                    font: .callout,
+                    onSubmit: saveAndClose
+                )
             }
 
             if !store.distinctAssignees.isEmpty {
@@ -83,13 +96,8 @@ struct QuickCapturePanelView: View {
             }
         }
         .padding(18)
-        .frame(width: 460)
+        .frame(width: 500)
         .background(palette.canvasBackground)
-        .onAppear {
-            DispatchQueue.main.async {
-                titleFocused = true
-            }
-        }
         .onExitCommand {
             onClose()
         }

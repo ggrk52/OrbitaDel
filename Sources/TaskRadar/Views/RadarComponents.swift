@@ -394,6 +394,69 @@ struct AssigneeAvatarPill: View {
     }
 }
 
+/// Auto-expanding multiline text input with clean focus ring and full-box hit area.
+struct ExpandingTextInput: View {
+    let placeholder: String
+    @Binding var text: String
+    var minLines: Int = 2
+    var maxLines: Int = 10
+    var font: Font = .body
+    var autoFocus: Bool = false
+    var onSubmit: (() -> Void)? = nil
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var isFocused: Bool
+
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+    private var minHeight: CGFloat {
+        max(20, CGFloat(minLines) * 19)
+    }
+
+    var body: some View {
+        Group {
+            if let onSubmit {
+                textField
+                    .onSubmit(onSubmit)
+            } else {
+                textField
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(palette.cardBackground, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(
+                    isFocused ? palette.activeBlue.opacity(0.85) : palette.hairlineBorder,
+                    lineWidth: isFocused ? 1.5 : 1
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            isFocused = true
+        }
+        .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isFocused)
+        .onAppear {
+            if autoFocus {
+                DispatchQueue.main.async {
+                    isFocused = true
+                }
+            }
+        }
+    }
+
+    private var textField: some View {
+        TextField(placeholder, text: $text, axis: .vertical)
+            .textFieldStyle(.plain)
+            .font(font)
+            .lineLimit(minLines...maxLines)
+            .fixedSize(horizontal: false, vertical: true)
+            .focused($isFocused)
+    }
+}
+
 struct PulseHeaderBar: View {
     @Bindable var store: TaskStore
     let onOpenPalette: () -> Void

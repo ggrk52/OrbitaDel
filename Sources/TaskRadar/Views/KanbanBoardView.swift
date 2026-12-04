@@ -191,7 +191,7 @@ private struct KanbanCardView: View {
             HStack(alignment: .top, spacing: 8) {
                 Text(task.title)
                     .font(.callout.weight(.semibold))
-                    .lineLimit(3)
+                    .lineLimit(4)
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(.primary)
 

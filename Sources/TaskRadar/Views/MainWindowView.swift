@@ -523,15 +523,29 @@ struct MainWindowView: View {
             Text("Новая рабочая задача")
                 .font(.headline)
 
-            TextField("Что нужно сделать или проконтролировать", text: $newTitle, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(2...4)
+            ExpandingTextInput(
+                placeholder: "Что нужно сделать или проконтролировать",
+                text: $newTitle,
+                minLines: 3,
+                maxLines: 10,
+                font: .body
+            )
 
             HStack {
-                TextField("Кого пинать (напр. ЮНУ)", text: $newAssignee)
-                    .textFieldStyle(.roundedBorder)
-                TextField("Проект / контекст", text: $newProject)
-                    .textFieldStyle(.roundedBorder)
+                ExpandingTextInput(
+                    placeholder: "Кого пинать (напр. ЮНУ)",
+                    text: $newAssignee,
+                    minLines: 1,
+                    maxLines: 2,
+                    font: .callout
+                )
+                ExpandingTextInput(
+                    placeholder: "Проект / контекст",
+                    text: $newProject,
+                    minLines: 1,
+                    maxLines: 2,
+                    font: .callout
+                )
             }
 
             if !store.distinctAssignees.isEmpty {
@@ -584,7 +598,7 @@ struct MainWindowView: View {
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: 520)
     }
 
     private func iconName(for filter: TaskFilter) -> String {
@@ -704,15 +718,29 @@ private struct TaskDetailInspectorView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    TextField("Название задачи", text: $titleDraft, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(2...5)
+                    ExpandingTextInput(
+                        placeholder: "Название задачи",
+                        text: $titleDraft,
+                        minLines: 3,
+                        maxLines: 16,
+                        font: .body
+                    )
 
-                    HStack {
-                        TextField("Кого пинать", text: $assigneeDraft)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("Проект", text: $projectDraft)
-                            .textFieldStyle(.roundedBorder)
+                    HStack(alignment: .top) {
+                        ExpandingTextInput(
+                            placeholder: "Кого пинать",
+                            text: $assigneeDraft,
+                            minLines: 1,
+                            maxLines: 3,
+                            font: .callout
+                        )
+                        ExpandingTextInput(
+                            placeholder: "Проект",
+                            text: $projectDraft,
+                            minLines: 1,
+                            maxLines: 3,
+                            font: .callout
+                        )
                     }
 
                     if !store.distinctAssignees.isEmpty {
@@ -776,9 +804,13 @@ private struct TaskDetailInspectorView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
 
-                        TextField("Например: Написал ЮНУ в ТГ, смотрят логи", text: $pingNote, axis: .vertical)
-                            .textFieldStyle(.roundedBorder)
-                            .lineLimit(1...3)
+                        ExpandingTextInput(
+                            placeholder: "Например: Написал ЮНУ в ТГ, смотрят логи",
+                            text: $pingNote,
+                            minLines: 2,
+                            maxLines: 8,
+                            font: .body
+                        )
 
                         HStack {
                             Button {
@@ -1029,17 +1061,27 @@ private struct TaskDetailInspectorView: View {
                     Text(composer == .subtask ? "Новая подзадача" : "Новое продолжение")
                         .font(.caption.weight(.semibold))
 
-                    TextField(
-                        composer == .subtask ? "Что сделать в подзадаче…" : "Что делаем следующим этапом…",
-                        text: $relationTitle
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { submitRelationComposer(composer) }
+                    ExpandingTextInput(
+                        placeholder: composer == .subtask ? "Что сделать в подзадаче…" : "Что делаем следующим этапом…",
+                        text: $relationTitle,
+                        minLines: 2,
+                        maxLines: 6,
+                        font: .callout,
+                        autoFocus: true
+                    ) {
+                        submitRelationComposer(composer)
+                    }
 
                     HStack {
-                        TextField("Кого пинать", text: $relationAssignee)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { submitRelationComposer(composer) }
+                        ExpandingTextInput(
+                            placeholder: "Кого пинать",
+                            text: $relationAssignee,
+                            minLines: 1,
+                            maxLines: 2,
+                            font: .callout
+                        ) {
+                            submitRelationComposer(composer)
+                        }
 
                         Button("Создать") {
                             submitRelationComposer(composer)

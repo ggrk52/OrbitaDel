@@ -46,14 +46,24 @@ struct MenuBarPopoverView: View {
             }
 
             VStack(spacing: 6) {
-                TextField("Быстрая задача…", text: $quickTitle)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(submitQuickTask)
+                ExpandingTextInput(
+                    placeholder: "Быстрая задача…",
+                    text: $quickTitle,
+                    minLines: 2,
+                    maxLines: 6,
+                    font: .callout,
+                    onSubmit: submitQuickTask
+                )
 
                 HStack(spacing: 6) {
-                    TextField("Кого пинать (напр. ЮНУ)", text: $quickAssignee)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit(submitQuickTask)
+                    ExpandingTextInput(
+                        placeholder: "Кого пинать (напр. ЮНУ)",
+                        text: $quickAssignee,
+                        minLines: 1,
+                        maxLines: 2,
+                        font: .callout,
+                        onSubmit: submitQuickTask
+                    )
 
                     Button("Добавить") {
                         submitQuickTask()
@@ -85,7 +95,7 @@ struct MenuBarPopoverView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(task.title)
                                     .font(.callout.weight(.medium))
-                                    .lineLimit(2)
+                                    .lineLimit(3)
 
                                 HStack(spacing: 6) {
                                     if !task.assignee.isEmpty {
@@ -225,7 +235,7 @@ struct MenuBarPopoverView: View {
             }
         }
         .padding(14)
-        .frame(width: 372)
+        .frame(width: 400)
         .background(palette.canvasBackground)
     }
 

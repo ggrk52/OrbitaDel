@@ -70,7 +70,7 @@ struct TaskRowView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(task.title)
                         .font(.headline)
-                        .lineLimit(2)
+                        .lineLimit(3)
                         .strikethrough(task.status == .done, color: isSelected ? .white.opacity(0.7) : .secondary)
                         .foregroundStyle(
                             isSelected ? .white : (task.status == .done ? .secondary : .primary)
