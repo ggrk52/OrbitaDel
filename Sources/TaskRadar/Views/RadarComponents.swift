@@ -10,7 +10,8 @@ struct OrbitPulseLogoMark: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sweepAngle: Double = 0
-    @State private var haloPulse = false
+    @State private var flareActive = false
+    @State private var isHovered = false
 
     private var shouldAnimate: Bool {
         animated && !reduceMotion
@@ -69,11 +70,11 @@ struct OrbitPulseLogoMark: View {
                     Circle()
                         .stroke(
                             Color(red: 1.0, green: 0.42, blue: 0.341)
-                                .opacity(shouldAnimate ? (haloPulse ? 0.10 : 0.55) : 0.38),
+                                .opacity(flareActive ? 0.12 : 0.42),
                             lineWidth: max(1, strokeWidth * 0.35)
                         )
                         .frame(width: size * 0.22, height: size * 0.22)
-                        .scaleEffect(shouldAnimate ? (haloPulse ? 1.45 : 0.95) : 1.0)
+                        .scaleEffect(flareActive ? 1.55 : 1.0)
 
                     Circle()
                         .fill(Color(red: 1.0, green: 0.42, blue: 0.341))
@@ -81,55 +82,102 @@ struct OrbitPulseLogoMark: View {
                 }
                 .offset(x: -orbitSize * 0.5)
             }
-            .rotationEffect(.degrees(shouldAnimate ? sweepAngle : 0))
+            .rotationEffect(.degrees(sweepAngle))
 
             // Central beacon dot
             Circle()
                 .fill(showBackdrop ? Color(red: 0.941, green: 0.965, blue: 0.988) : Color.primary)
                 .frame(width: size * 0.18, height: size * 0.18)
-                .scaleEffect(shouldAnimate ? (haloPulse ? 1.12 : 0.96) : 1.0)
+                .scaleEffect(flareActive ? 1.16 : 1.0)
         }
         .frame(width: size, height: size)
-        .onAppear {
-            guard shouldAnimate else { return }
-            withAnimation(.linear(duration: 8.0).repeatForever(autoreverses: false)) {
-                sweepAngle = 360
-            }
-            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
-                haloPulse = true
+        .scaleEffect(isHovered && !reduceMotion ? 1.05 : 1.0)
+        .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isHovered)
+        .onHover { hovering in
+            isHovered = hovering
+            if hovering && !reduceMotion {
+                triggerSweepPulse()
             }
         }
-        .onDisappear {
-            sweepAngle = 0
-            haloPulse = false
+        .onAppear {
+            if animated && !reduceMotion {
+                triggerSweepPulse()
+            }
+        }
+    }
+
+    private func triggerSweepPulse() {
+        withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.9)) {
+            sweepAngle += 360
+            flareActive = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(550))
+            withAnimation(RadarMotion.snappyEaseOut) {
+                flareActive = false
+            }
         }
     }
 }
 
 enum OrbitPulseMenuBarIcon {
     @MainActor
+    static let templateImage: NSImage = renderTemplateImage()
+
+    @MainActor
     static func makeTemplateImage() -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size, flipped: false) { rect in
-            let center = NSPoint(x: rect.midX, y: rect.midY)
+        templateImage
+    }
+
+    @MainActor
+    private static func renderTemplateImage() -> NSImage {
+        let pointSize = NSSize(width: 18, height: 18)
+        let pixelScale = 2
+        let pixelWidth = Int(pointSize.width) * pixelScale
+        let pixelHeight = Int(pointSize.height) * pixelScale
+
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelWidth,
+            pixelsHigh: pixelHeight,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            return NSImage(size: pointSize)
+        }
+        rep.size = pointSize
+
+        NSGraphicsContext.saveGraphicsState()
+        if let context = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.current = context
+            let center = NSPoint(x: pointSize.width / 2, y: pointSize.height / 2)
             let radius: CGFloat = 6.2
 
-            NSColor.labelColor.setStroke()
+            NSColor.black.setStroke()
             let arc = NSBezierPath()
             arc.appendArc(withCenter: center, radius: radius, startAngle: 90, endAngle: 180, clockwise: true)
             arc.lineWidth = 2.0
             arc.lineCapStyle = .round
             arc.stroke()
 
-            NSColor.labelColor.setFill()
+            NSColor.black.setFill()
             let dotRect = NSRect(x: center.x - 2.0, y: center.y - 2.0, width: 4.0, height: 4.0)
             NSBezierPath(ovalIn: dotRect).fill()
 
             let nodeCenter = NSPoint(x: center.x - radius, y: center.y)
             let nodeRect = NSRect(x: nodeCenter.x - 1.85, y: nodeCenter.y - 1.85, width: 3.7, height: 3.7)
             NSBezierPath(ovalIn: nodeRect).fill()
-            return true
+            context.flushGraphics()
         }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let image = NSImage(size: pointSize)
+        image.addRepresentation(rep)
         image.isTemplate = true
         return image
     }
@@ -143,7 +191,7 @@ struct PingProgressRing: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pulseActive = false
+    @State private var overdueBurst = false
     @State private var rippleProgress: CGFloat = 0
     @State private var rippleVisible = false
 
@@ -173,17 +221,11 @@ struct PingProgressRing: View {
                     .foregroundStyle(invertedOnSelection ? .white : palette.doneGreen)
                     .transition(.opacity.combined(with: .scale(scale: 0.80)))
             } else {
-                if isOverdue && !reduceMotion {
+                if isOverdue {
                     Circle()
-                        .stroke(color.opacity(pulseActive ? 0.04 : 0.65), lineWidth: 1.7)
+                        .stroke(color.opacity(overdueBurst ? 0.05 : 0.28), lineWidth: 1.4)
                         .frame(width: size, height: size)
-                        .scaleEffect(pulseActive ? 1.85 : 0.96)
-                        .animation(
-                            .easeOut(duration: 1.8).repeatForever(autoreverses: false),
-                            value: pulseActive
-                        )
-                        .onAppear { pulseActive = true }
-                        .onDisappear { pulseActive = false }
+                        .scaleEffect(overdueBurst && !reduceMotion ? 1.8 : 1.24)
                 }
 
                 if rippleVisible && !reduceMotion {
@@ -215,11 +257,21 @@ struct PingProgressRing: View {
                     Circle()
                         .fill(color)
                         .frame(width: size * 0.40, height: size * 0.40)
-                        .scaleEffect(pulseActive && !reduceMotion ? 1.15 : 0.9)
+                        .scaleEffect(overdueBurst && !reduceMotion ? 1.2 : 1.0)
                 }
             }
         }
         .frame(width: size, height: size)
+        .onChange(of: isOverdue) { wasOverdue, nowOverdue in
+            guard !wasOverdue, nowOverdue, !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.48)) {
+                overdueBurst = true
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(500))
+                overdueBurst = false
+            }
+        }
         .onChange(of: task.lastUpdatedAt) { oldVal, newVal in
             guard newVal > oldVal, !reduceMotion else { return }
             rippleProgress = 0
@@ -227,7 +279,8 @@ struct PingProgressRing: View {
             withAnimation(.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.52)) {
                 rippleProgress = 1
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(550))
                 rippleVisible = false
                 rippleProgress = 0
             }
@@ -464,7 +517,7 @@ struct PulseHeaderBar: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var pillNamespace
-    @State private var alertBeacon = false
+    @State private var overdueBurst = false
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -539,6 +592,16 @@ struct PulseHeaderBar: View {
                 .fill(palette.hairlineBorder)
                 .frame(height: 1)
         }
+        .onChange(of: store.overdueCount) { oldCount, newCount in
+            guard newCount > oldCount, !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 0.45)) {
+                overdueBurst = true
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(480))
+                overdueBurst = false
+            }
+        }
     }
 
     private func pulsePill(
@@ -553,14 +616,11 @@ struct PulseHeaderBar: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 ZStack {
-                    if pulsingDot && !reduceMotion {
+                    if pulsingDot {
                         Circle()
-                            .stroke(accent.opacity(alertBeacon ? 0.05 : 0.65), lineWidth: 1.5)
+                            .stroke(accent.opacity(overdueBurst ? 0.06 : 0.32), lineWidth: 1.4)
                             .frame(width: 8, height: 8)
-                            .scaleEffect(alertBeacon ? 2.1 : 1.0)
-                            .animation(.easeOut(duration: 1.8).repeatForever(autoreverses: false), value: alertBeacon)
-                            .onAppear { alertBeacon = true }
-                            .onDisappear { alertBeacon = false }
+                            .scaleEffect(overdueBurst && !reduceMotion ? 2.1 : 1.35)
                     }
                     Circle()
                         .fill(accent)

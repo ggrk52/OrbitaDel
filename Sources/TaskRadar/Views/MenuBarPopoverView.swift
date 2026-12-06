@@ -27,7 +27,7 @@ struct MenuBarPopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                OrbitPulseLogoMark(size: 20, animated: true)
+                OrbitPulseLogoMark(size: 20, animated: false)
                 Text("TaskRadar")
                     .font(.headline)
                 Spacer()

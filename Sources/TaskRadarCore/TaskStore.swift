@@ -523,7 +523,7 @@ public final class TaskStore {
         guard reconcileTimerTask == nil else { return }
         reconcileTimerTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: .seconds(60), tolerance: .seconds(5))
                 guard !Task.isCancelled, let self else { break }
                 await self.reconcileNow()
             }
