@@ -1,15 +1,36 @@
 import Foundation
 import Observation
 
+public struct DeletedTaskSnapshot: Equatable, Sendable {
+    public let task: TaskItem
+    public let index: Int
+    public let reparentedChildIDs: [UUID]
+    public let relinkedContinuationIDs: [UUID]
+
+    public init(
+        task: TaskItem,
+        index: Int,
+        reparentedChildIDs: [UUID],
+        relinkedContinuationIDs: [UUID]
+    ) {
+        self.task = task
+        self.index = index
+        self.reparentedChildIDs = reparentedChildIDs
+        self.relinkedContinuationIDs = relinkedContinuationIDs
+    }
+}
+
 @Observable
 @MainActor
 public final class TaskStore {
     public private(set) var tasks: [TaskItem] = []
     public var selectedFilter: TaskFilter = .active
     public var selectedAssignee: String?
+    public var selectedProject: String?
     public var searchQuery: String = ""
     public var selectedTaskID: UUID?
     public var loadErrorMessage: String?
+    public private(set) var lastDeletedSnapshot: DeletedTaskSnapshot?
     public private(set) var now: Date
 
     private let persistence: any TaskPersisting
@@ -41,7 +62,7 @@ public final class TaskStore {
     public var soonestRemainingSeconds: TimeInterval? {
         tasks
             .filter { $0.status.isActive && !$0.isOverdue(at: now) }
-            .map { max(0, nagIntervalSeconds - $0.silenceDuration(at: now)) }
+            .map { $0.remainingUntilNextNag(at: now) }
             .min()
     }
 
@@ -69,6 +90,12 @@ public final class TaskStore {
             }
         }
 
+        if let selectedProject, !selectedProject.isEmpty {
+            guard task.project.localizedCaseInsensitiveCompare(selectedProject) == .orderedSame else {
+                return false
+            }
+        }
+
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
             let inTitle = task.title.localizedCaseInsensitiveContains(query)
@@ -84,6 +111,15 @@ public final class TaskStore {
         let names = Set(
             tasks
                 .map { $0.assignee.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        )
+        return names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    public var distinctProjects: [String] {
+        let names = Set(
+            tasks
+                .map { $0.project.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
         )
         return names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
@@ -196,7 +232,24 @@ public final class TaskStore {
     public func visibleTreeRows(collapsedParentIDs: Set<UUID>) -> [VisibleTaskRow] {
         let filtered = filteredTasks
         let visibleIDs = Set(filtered.map(\.id))
-        let allByID = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) })
+        var allByID: [UUID: TaskItem] = Dictionary(minimumCapacity: tasks.count)
+        var allSubtaskCountsByParent: [UUID: (total: Int, open: Int)] = [:]
+        var continuationCountByPrev: [UUID: Int] = [:]
+
+        for task in tasks {
+            allByID[task.id] = task
+            if let pid = task.parentTaskID {
+                var entry = allSubtaskCountsByParent[pid] ?? (0, 0)
+                entry.total += 1
+                if task.status.isActive {
+                    entry.open += 1
+                }
+                allSubtaskCountsByParent[pid] = entry
+            }
+            if let prevID = task.previousTaskID {
+                continuationCountByPrev[prevID, default: 0] += 1
+            }
+        }
 
         var childrenByParent: [UUID: [TaskItem]] = [:]
         var roots: [TaskItem] = []
@@ -210,24 +263,24 @@ public final class TaskStore {
         }
 
         var rows: [VisibleTaskRow] = []
+        rows.reserveCapacity(filtered.count)
         var visited: Set<UUID> = []
 
         func appendNode(_ task: TaskItem, depth: Int) {
             guard visited.insert(task.id).inserted else { return }
             let directChildren = childrenByParent[task.id] ?? []
-            let allSubtasks = subtasks(of: task.id)
-            let openCount = allSubtasks.count { $0.status.isActive }
+            let counts = allSubtaskCountsByParent[task.id] ?? (0, 0)
             let parentTitle = task.parentTaskID.flatMap { allByID[$0]?.title }
             let previousTitle = task.previousTaskID.flatMap { allByID[$0]?.title }
-            let contCount = continuations(of: task.id).count
+            let contCount = continuationCountByPrev[task.id] ?? 0
 
             rows.append(
                 VisibleTaskRow(
                     task: task,
                     depth: depth,
                     parentTitle: parentTitle,
-                    subtaskCount: allSubtasks.count,
-                    openSubtaskCount: openCount,
+                    subtaskCount: counts.total,
+                    openSubtaskCount: counts.open,
                     hasVisibleChildren: !directChildren.isEmpty,
                     previousTitle: previousTitle,
                     continuationCount: contCount
@@ -271,7 +324,9 @@ public final class TaskStore {
         project: String = "",
         status: TaskStatus = .new,
         parentTaskID: UUID? = nil,
-        previousTaskID: UUID? = nil
+        previousTaskID: UUID? = nil,
+        nagIntervalSecondsOverride: TimeInterval? = nil,
+        dueDate: Date? = nil
     ) async -> TaskItem? {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanTitle.isEmpty else { return nil }
@@ -299,7 +354,9 @@ public final class TaskStore {
             completedAt: status == .done ? timestamp : nil,
             updates: [entry],
             parentTaskID: validParentID,
-            previousTaskID: validPreviousID
+            previousTaskID: validPreviousID,
+            nagIntervalSecondsOverride: nagIntervalSecondsOverride,
+            dueDate: dueDate
         )
 
         tasks.append(item)
@@ -379,6 +436,7 @@ public final class TaskStore {
         tasks[idx].status = status
         tasks[idx].lastUpdatedAt = timestamp
         tasks[idx].lastNotifiedAt = nil
+        tasks[idx].snoozedUntil = nil
         tasks[idx].completedAt = (status == .done) ? timestamp : nil
 
         let trimmedNote = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -407,6 +465,7 @@ public final class TaskStore {
                 tasks[childIdx].status = .done
                 tasks[childIdx].lastUpdatedAt = timestamp
                 tasks[childIdx].lastNotifiedAt = nil
+                tasks[childIdx].snoozedUntil = nil
                 tasks[childIdx].completedAt = timestamp
                 tasks[childIdx].updates.append(
                     TaskUpdateEntry(
@@ -433,6 +492,7 @@ public final class TaskStore {
 
         tasks[idx].lastUpdatedAt = timestamp
         tasks[idx].lastNotifiedAt = nil
+        tasks[idx].snoozedUntil = nil
         tasks[idx].updates.append(
             TaskUpdateEntry(timestamp: timestamp, kind: .pinged, summary: summary)
         )
@@ -440,6 +500,81 @@ public final class TaskStore {
         let updatedID = tasks[idx].id
         persistSafely()
         await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
+    }
+
+    public func snoozeTask(taskID: UUID, until wakeDate: Date, reason: String? = nil) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskID }),
+              tasks[idx].status.isActive else { return }
+        let timestamp = clock()
+        now = timestamp
+        guard wakeDate > timestamp else { return }
+
+        tasks[idx].snoozedUntil = wakeDate
+        tasks[idx].lastNotifiedAt = nil
+        let formattedTime = wakeDate.formatted(date: .omitted, time: .shortened)
+        let summary = reason?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? reason!.trimmingCharacters(in: .whitespacesAndNewlines)
+            : "Отложено до \(formattedTime)"
+        tasks[idx].updates.append(
+            TaskUpdateEntry(timestamp: timestamp, kind: .note, summary: summary)
+        )
+
+        let updatedID = tasks[idx].id
+        persistSafely()
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
+    }
+
+    public func snoozeTask(taskID: UUID, by interval: TimeInterval, reason: String? = nil) async {
+        let timestamp = clock()
+        await snoozeTask(taskID: taskID, until: timestamp.addingTimeInterval(max(60, interval)), reason: reason)
+    }
+
+    public func clearSnooze(taskID: UUID) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskID }),
+              tasks[idx].snoozedUntil != nil else { return }
+        let timestamp = clock()
+        now = timestamp
+        tasks[idx].snoozedUntil = nil
+        tasks[idx].updates.append(
+            TaskUpdateEntry(timestamp: timestamp, kind: .note, summary: "Снят snooze")
+        )
+        let updatedID = tasks[idx].id
+        persistSafely()
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
+    }
+
+    public func updateNagInterval(taskID: UUID, interval: TimeInterval?) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        let normalized = interval.map { max(60, $0) }
+        guard tasks[idx].nagIntervalSecondsOverride != normalized else { return }
+        let timestamp = clock()
+        now = timestamp
+        tasks[idx].nagIntervalSecondsOverride = normalized
+        let label = formatDurationRu(tasks[idx].effectiveNagInterval)
+        tasks[idx].updates.append(
+            TaskUpdateEntry(timestamp: timestamp, kind: .note, summary: "Интервал пинга: \(label)")
+        )
+        let updatedID = tasks[idx].id
+        persistSafely()
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [updatedID], now: timestamp)
+    }
+
+    public func updateDueDate(taskID: UUID, dueDate: Date?) async {
+        guard let idx = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        guard tasks[idx].dueDate != dueDate else { return }
+        let timestamp = clock()
+        now = timestamp
+        tasks[idx].dueDate = dueDate
+        let summary: String
+        if let dueDate {
+            summary = "Дедлайн: \(dueDate.formatted(date: .abbreviated, time: .shortened))"
+        } else {
+            summary = "Дедлайн снят"
+        }
+        tasks[idx].updates.append(
+            TaskUpdateEntry(timestamp: timestamp, kind: .note, summary: summary)
+        )
+        persistSafely()
     }
 
     public func updateDetails(taskID: UUID, title: String, assignee: String, project: String) async {
@@ -459,20 +594,33 @@ public final class TaskStore {
     }
 
     public func deleteTask(taskID: UUID) async {
-        guard let target = tasks.first(where: { $0.id == taskID }) else { return }
+        guard let idx = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        let target = tasks[idx]
         let fallbackParentID = target.parentTaskID
         let fallbackPreviousID = target.previousTaskID
 
-        for idx in tasks.indices {
-            if tasks[idx].parentTaskID == taskID {
-                tasks[idx].parentTaskID = fallbackParentID
+        var reparentedChildIDs: [UUID] = []
+        var relinkedContinuationIDs: [UUID] = []
+
+        for itemIdx in tasks.indices {
+            if tasks[itemIdx].parentTaskID == taskID {
+                reparentedChildIDs.append(tasks[itemIdx].id)
+                tasks[itemIdx].parentTaskID = fallbackParentID
             }
-            if tasks[idx].previousTaskID == taskID {
-                tasks[idx].previousTaskID = fallbackPreviousID
+            if tasks[itemIdx].previousTaskID == taskID {
+                relinkedContinuationIDs.append(tasks[itemIdx].id)
+                tasks[itemIdx].previousTaskID = fallbackPreviousID
             }
         }
 
-        tasks.removeAll { $0.id == taskID }
+        lastDeletedSnapshot = DeletedTaskSnapshot(
+            task: target,
+            index: idx,
+            reparentedChildIDs: reparentedChildIDs,
+            relinkedContinuationIDs: relinkedContinuationIDs
+        )
+
+        tasks.remove(at: idx)
         if selectedTaskID == taskID {
             selectedTaskID = filteredTasks.first?.id
         }
@@ -480,6 +628,48 @@ public final class TaskStore {
         let timestamp = clock()
         now = timestamp
         await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [taskID], now: timestamp)
+    }
+
+    @discardableResult
+    public func undoLastDelete() async -> TaskItem? {
+        guard let snapshot = lastDeletedSnapshot else { return nil }
+        lastDeletedSnapshot = nil
+
+        guard !tasks.contains(where: { $0.id == snapshot.task.id }) else { return nil }
+        var restored = snapshot.task
+        if let parentID = restored.parentTaskID, !tasks.contains(where: { $0.id == parentID }) {
+            restored.parentTaskID = nil
+        }
+        if let prevID = restored.previousTaskID, !tasks.contains(where: { $0.id == prevID }) {
+            restored.previousTaskID = nil
+        }
+
+        let insertionIndex = max(0, min(snapshot.index, tasks.count))
+        tasks.insert(restored, at: insertionIndex)
+
+        for childID in snapshot.reparentedChildIDs {
+            if let childIdx = tasks.firstIndex(where: { $0.id == childID }),
+               canSetParent(restored.id, for: childID) {
+                tasks[childIdx].parentTaskID = restored.id
+            }
+        }
+        for contID in snapshot.relinkedContinuationIDs {
+            if let contIdx = tasks.firstIndex(where: { $0.id == contID }),
+               canLinkContinuation(contID, after: restored.id) {
+                tasks[contIdx].previousTaskID = restored.id
+            }
+        }
+
+        selectedTaskID = restored.id
+        persistSafely()
+        let timestamp = clock()
+        now = timestamp
+        await scheduler.syncPendingSchedules(tasks: tasks, invalidatedTaskIDs: [restored.id], now: timestamp)
+        return restored
+    }
+
+    public func clearLastDeletedSnapshot() {
+        lastDeletedSnapshot = nil
     }
 
     public func reconcileNow() async {
@@ -503,6 +693,10 @@ public final class TaskStore {
 
             for idx in tasks.indices where tasks[idx].status.isActive {
                 let id = tasks[idx].id
+                if let snoozed = tasks[idx].snoozedUntil, snoozed <= timestamp {
+                    tasks[idx].snoozedUntil = nil
+                    didMutate = true
+                }
                 if notifiedSet.contains(id), tasks[idx].effectiveNagAnchor < timestamp {
                     tasks[idx].lastNotifiedAt = timestamp
                     didMutate = true

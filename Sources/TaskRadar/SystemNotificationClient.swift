@@ -4,9 +4,11 @@ import TaskRadarCore
 
 public final class SystemNotificationClient: NSObject, NotificationCenterClient, UNUserNotificationCenterDelegate, @unchecked Sendable {
     public static let pingActionIdentifier = "PING_NOW"
+    public static let snooze1hActionIdentifier = "SNOOZE_1H"
     public static let doneActionIdentifier = "MARK_DONE"
 
     @MainActor public var onPingAction: (@MainActor (UUID) -> Void)?
+    @MainActor public var onSnooze1hAction: (@MainActor (UUID) -> Void)?
     @MainActor public var onDoneAction: (@MainActor (UUID) -> Void)?
     @MainActor public var onOpenOverdue: (@MainActor (UUID?) -> Void)?
 
@@ -21,7 +23,12 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
 
         let pingAction = UNNotificationAction(
             identifier: Self.pingActionIdentifier,
-            title: "Пнул (сбросить 4ч)",
+            title: "Пнул (сбросить)",
+            options: []
+        )
+        let snoozeAction = UNNotificationAction(
+            identifier: Self.snooze1hActionIdentifier,
+            title: "Отложить на 1ч",
             options: []
         )
         let doneAction = UNNotificationAction(
@@ -32,7 +39,7 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
 
         let nagCategory = UNNotificationCategory(
             identifier: NotificationScheduler.taskNagCategory,
-            actions: [pingAction, doneAction],
+            actions: [pingAction, snoozeAction, doneAction],
             intentIdentifiers: [],
             options: []
         )
@@ -146,6 +153,10 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
             case Self.pingActionIdentifier:
                 if let taskID {
                     self.onPingAction?(taskID)
+                }
+            case Self.snooze1hActionIdentifier:
+                if let taskID {
+                    self.onSnooze1hAction?(taskID)
                 }
             case Self.doneActionIdentifier:
                 if let taskID {

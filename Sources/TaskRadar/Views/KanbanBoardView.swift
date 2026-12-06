@@ -244,14 +244,35 @@ private struct KanbanCardView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                if let dueDate = task.dueDate, task.status.isActive {
+                    let dueOverdue = task.isDueOverdue(at: store.now)
+                    Label(dueDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
+                        .font(.caption2.monospacedDigit())
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(
+                            dueOverdue ? palette.urgentRed.opacity(0.16) : palette.warningAmber.opacity(0.15),
+                            in: RoundedRectangle(cornerRadius: 4)
+                        )
+                        .foregroundStyle(dueOverdue ? palette.urgentRed : palette.warningAmber)
+                }
+
                 Spacer(minLength: 4)
 
-                Text(isOverdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(max(0, nagIntervalSeconds - silence)))")
-                    .font(.caption2.monospacedDigit())
-                    .fontWeight(isOverdue ? .bold : .regular)
-                    .foregroundStyle(isOverdue ? palette.urgentRed : .secondary)
-                    .lineLimit(1)
-                    .layoutPriority(1)
+                if task.isSnoozed(at: store.now), let wakeAt = task.snoozedUntil {
+                    Label("до \(wakeAt.formatted(date: .omitted, time: .shortened))", systemImage: "moon.zzz")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(palette.progressIndigo)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                } else {
+                    Text(isOverdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(task.remainingUntilNextNag(at: store.now)))")
+                        .font(.caption2.monospacedDigit())
+                        .fontWeight(isOverdue ? .bold : .regular)
+                        .foregroundStyle(isOverdue ? palette.urgentRed : .secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                }
             }
 
             HStack(spacing: 6) {
@@ -321,5 +342,21 @@ private struct KanbanCardView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
+        .contextMenu {
+            if task.status.isActive {
+                Button("Пнул (сбросить таймер)") { onPing() }
+                Button("Отложить на 1ч") {
+                    Task { await store.snoozeTask(taskID: task.id, by: 3_600) }
+                }
+                Button("Отложить до утра 10:00") {
+                    let wake = TaskSummaryBuilder.nextMorningDate(after: store.now)
+                    Task { await store.snoozeTask(taskID: task.id, until: wake, reason: "Отложено до утра 10:00") }
+                }
+            }
+            Button("Скопировать пинг-сводку") {
+                let text = TaskSummaryBuilder.buildPingSummary(tasks: [task], assignee: task.assignee, now: store.now)
+                copyTextToPasteboard(text)
+            }
+        }
     }
 }

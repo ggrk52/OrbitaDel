@@ -48,6 +48,19 @@ struct CommandPaletteView: View {
                 }
             ))
             actionItems.append(CommandItem(
+                id: "cmd-snooze-selected",
+                icon: "moon.zzz",
+                iconColor: palette.progressIndigo,
+                title: "Отложить выбранную на 1 час",
+                subtitle: selected.title,
+                badge: "Snooze",
+                action: {
+                    let targetID = selected.id
+                    isPresented = false
+                    Task { await store.snoozeTask(taskID: targetID, by: 3_600) }
+                }
+            ))
+            actionItems.append(CommandItem(
                 id: "cmd-done-selected",
                 icon: "checkmark.circle",
                 iconColor: palette.doneGreen,
@@ -57,6 +70,23 @@ struct CommandPaletteView: View {
                 action: {
                     isPresented = false
                     onDoneSelected()
+                }
+            ))
+        }
+
+        if store.overdueCount > 0 {
+            actionItems.append(CommandItem(
+                id: "cmd-copy-overdue-summary",
+                icon: "doc.on.clipboard",
+                iconColor: palette.warningAmber,
+                title: "Скопировать сводку по просроченным (\(store.overdueCount))",
+                subtitle: "Готовый список для Telegram / Slack",
+                badge: nil,
+                action: {
+                    let overdue = store.tasks.filter { $0.isOverdue(at: store.now) }
+                    let summary = TaskSummaryBuilder.buildPingSummary(tasks: overdue, assignee: nil, now: store.now)
+                    copyTextToPasteboard(summary)
+                    isPresented = false
                 }
             ))
         }
@@ -97,6 +127,7 @@ struct CommandPaletteView: View {
             action: {
                 store.selectedFilter = .overdue
                 store.selectedAssignee = nil
+                store.selectedProject = nil
                 isPresented = false
             }
         ))
@@ -111,10 +142,30 @@ struct CommandPaletteView: View {
             action: {
                 store.selectedFilter = .active
                 store.selectedAssignee = nil
+                store.selectedProject = nil
                 store.searchQuery = ""
                 isPresented = false
             }
         ))
+
+        let projectItems: [CommandItem] = store.distinctProjects.map { project in
+            let count = store.tasks.count {
+                $0.status.isActive && $0.project.localizedCaseInsensitiveCompare(project) == .orderedSame
+            }
+            return CommandItem(
+                id: "project-\(project)",
+                icon: "folder.fill",
+                iconColor: palette.progressIndigo,
+                title: "Фильтр по проекту: \(project)",
+                subtitle: "Активных задач: \(count)",
+                badge: nil,
+                action: {
+                    store.selectedFilter = .active
+                    store.selectedProject = project
+                    isPresented = false
+                }
+            )
+        }
 
         let assigneeItems: [CommandItem] = store.distinctAssignees.map { assignee in
             let count = store.tasks.count {
@@ -150,10 +201,12 @@ struct CommandPaletteView: View {
             let timerLabel: String
             if !task.status.isActive {
                 timerLabel = "Выполнено"
+            } else if task.isSnoozed(at: store.now), let wakeAt = task.snoozedUntil {
+                timerLabel = "спит до \(wakeAt.formatted(date: .omitted, time: .shortened))"
             } else if overdue {
                 timerLabel = "молчит \(formatDurationRu(task.silenceDuration(at: store.now)))"
             } else {
-                timerLabel = "до пинга \(formatDurationRu(max(0, nagIntervalSeconds - task.silenceDuration(at: store.now))))"
+                timerLabel = "до пинга \(formatDurationRu(task.remainingUntilNextNag(at: store.now)))"
             }
 
             return CommandItem(
@@ -171,10 +224,10 @@ struct CommandPaletteView: View {
         }
 
         if trimmed.isEmpty {
-            return actionItems + Array(assigneeItems.prefix(3)) + Array(taskItems.prefix(8))
+            return actionItems + Array(assigneeItems.prefix(3)) + Array(projectItems.prefix(2)) + Array(taskItems.prefix(8))
         }
 
-        return (actionItems + assigneeItems + taskItems).filter { item in
+        return (actionItems + assigneeItems + projectItems + taskItems).filter { item in
             item.title.localizedCaseInsensitiveContains(trimmed)
                 || item.subtitle.localizedCaseInsensitiveContains(trimmed)
         }

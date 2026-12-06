@@ -2,6 +2,89 @@ import Foundation
 
 public let nagIntervalSeconds: TimeInterval = 14_400
 
+public enum NagIntervalPreset: TimeInterval, CaseIterable, Identifiable, Sendable {
+    case oneHour = 3_600
+    case twoHours = 7_200
+    case fourHours = 14_400
+    case oneDay = 86_400
+
+    public var id: TimeInterval { rawValue }
+
+    public var shortLabel: String {
+        switch self {
+        case .oneHour: return "1ч"
+        case .twoHours: return "2ч"
+        case .fourHours: return "4ч"
+        case .oneDay: return "1д"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .oneHour: return "Каждый 1 час"
+        case .twoHours: return "Каждые 2 часа"
+        case .fourHours: return "Каждые 4 часа"
+        case .oneDay: return "Раз в сутки"
+        }
+    }
+}
+
+public struct QuietHoursConfig: Codable, Equatable, Sendable {
+    public var isEnabled: Bool
+    public var startHour: Int
+    public var startMinute: Int
+    public var endHour: Int
+    public var endMinute: Int
+
+    public init(
+        isEnabled: Bool = false,
+        startHour: Int = 22,
+        startMinute: Int = 0,
+        endHour: Int = 9,
+        endMinute: Int = 0
+    ) {
+        self.isEnabled = isEnabled
+        self.startHour = max(0, min(23, startHour))
+        self.startMinute = max(0, min(59, startMinute))
+        self.endHour = max(0, min(23, endHour))
+        self.endMinute = max(0, min(59, endMinute))
+    }
+
+    public func isQuiet(at date: Date, calendar: Calendar = .current) -> Bool {
+        guard isEnabled else { return false }
+        let startTotal = startHour * 60 + startMinute
+        let endTotal = endHour * 60 + endMinute
+        guard startTotal != endTotal else { return false }
+
+        let comps = calendar.dateComponents([.hour, .minute], from: date)
+        let current = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        if startTotal > endTotal {
+            return current >= startTotal || current < endTotal
+        } else {
+            return current >= startTotal && current < endTotal
+        }
+    }
+
+    public func nextActiveTime(after date: Date, calendar: Calendar = .current) -> Date {
+        guard isQuiet(at: date, calendar: calendar) else { return date }
+        let startTotal = startHour * 60 + startMinute
+        let endTotal = endHour * 60 + endMinute
+        let comps = calendar.dateComponents([.hour, .minute], from: date)
+        let current = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+
+        let dayStart = calendar.startOfDay(for: date)
+        let todayEnd = calendar.date(bySettingHour: endHour, minute: endMinute, second: 0, of: dayStart)
+            ?? dayStart.addingTimeInterval(TimeInterval(endTotal * 60))
+
+        if startTotal > endTotal && current >= startTotal {
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart.addingTimeInterval(86_400)
+            return calendar.date(bySettingHour: endHour, minute: endMinute, second: 0, of: tomorrow)
+                ?? todayEnd.addingTimeInterval(86_400)
+        }
+        return todayEnd
+    }
+}
+
 public enum TaskStatus: String, Codable, CaseIterable, Identifiable, Sendable {
     case new
     case inProgress
@@ -65,6 +148,9 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
     public var updates: [TaskUpdateEntry]
     public var parentTaskID: UUID?
     public var previousTaskID: UUID?
+    public var nagIntervalSecondsOverride: TimeInterval?
+    public var snoozedUntil: Date?
+    public var dueDate: Date?
 
     public init(
         id: UUID = UUID(),
@@ -78,7 +164,10 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         completedAt: Date? = nil,
         updates: [TaskUpdateEntry] = [],
         parentTaskID: UUID? = nil,
-        previousTaskID: UUID? = nil
+        previousTaskID: UUID? = nil,
+        nagIntervalSecondsOverride: TimeInterval? = nil,
+        snoozedUntil: Date? = nil,
+        dueDate: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -92,6 +181,18 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         self.updates = updates
         self.parentTaskID = parentTaskID
         self.previousTaskID = previousTaskID
+        self.nagIntervalSecondsOverride = nagIntervalSecondsOverride
+        self.snoozedUntil = snoozedUntil
+        self.dueDate = dueDate
+    }
+
+    public var effectiveNagInterval: TimeInterval {
+        max(60, nagIntervalSecondsOverride ?? nagIntervalSeconds)
+    }
+
+    public func isSnoozed(at now: Date) -> Bool {
+        guard status.isActive, let snoozedUntil else { return false }
+        return now < snoozedUntil
     }
 
     public func silenceDuration(at now: Date) -> TimeInterval {
@@ -99,8 +200,13 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
     }
 
     public func isOverdue(at now: Date) -> Bool {
-        guard status.isActive else { return false }
-        return silenceDuration(at: now) >= nagIntervalSeconds
+        guard status.isActive, !isSnoozed(at: now) else { return false }
+        return silenceDuration(at: now) >= effectiveNagInterval
+    }
+
+    public func isDueOverdue(at now: Date) -> Bool {
+        guard status.isActive, let dueDate else { return false }
+        return now >= dueDate
     }
 
     public var effectiveNagAnchor: Date {
@@ -110,12 +216,21 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
 
     public func nextScheduledNagDate() -> Date? {
         guard status.isActive else { return nil }
-        return effectiveNagAnchor.addingTimeInterval(nagIntervalSeconds)
+        let baseNext = effectiveNagAnchor.addingTimeInterval(effectiveNagInterval)
+        if let snoozedUntil {
+            return max(baseNext, snoozedUntil)
+        }
+        return baseNext
+    }
+
+    public func remainingUntilNextNag(at now: Date) -> TimeInterval {
+        guard let next = nextScheduledNagDate() else { return 0 }
+        return max(0, next.timeIntervalSince(now))
     }
 
     public func isCatchUpDue(at now: Date) -> Bool {
-        guard status.isActive else { return false }
-        return now.timeIntervalSince(effectiveNagAnchor) >= nagIntervalSeconds
+        guard let next = nextScheduledNagDate() else { return false }
+        return now >= next
     }
 }
 
@@ -184,4 +299,68 @@ public func formatDurationRu(_ interval: TimeInterval) -> String {
         return "\(hours)ч \(minutes)м"
     }
     return "\(minutes)м"
+}
+
+public enum TaskSummaryBuilder {
+    public static func nextMorningDate(after now: Date, hour: Int = 10, calendar: Calendar = .current) -> Date {
+        let dayStart = calendar.startOfDay(for: now)
+        let todayMorning = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dayStart)
+            ?? dayStart.addingTimeInterval(TimeInterval(hour * 3600))
+        if todayMorning.timeIntervalSince(now) >= 1800 {
+            return todayMorning
+        }
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart.addingTimeInterval(86_400)
+        return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: tomorrow)
+            ?? todayMorning.addingTimeInterval(86_400)
+    }
+
+    public static func extractURLs(from text: String) -> [URL] {
+        guard !text.isEmpty,
+              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
+            return []
+        }
+        let range = NSRange(text.startIndex..., in: text)
+        var seen: Set<String> = []
+        var urls: [URL] = []
+        detector.enumerateMatches(in: text, options: [], range: range) { match, _, _ in
+            guard let url = match?.url,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" else {
+                return
+            }
+            if seen.insert(url.absoluteString).inserted {
+                urls.append(url)
+            }
+        }
+        return urls
+    }
+
+    public static func buildPingSummary(
+        tasks: [TaskItem],
+        assignee: String?,
+        now: Date
+    ) -> String {
+        let active = tasks.filter { $0.status.isActive }
+        guard !active.isEmpty else { return "" }
+
+        var lines: [String] = []
+        if let assignee, !assignee.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append("Привет, \(assignee)! Апдейт по задачам (\(active.count)):")
+        } else {
+            lines.append("Статус по задачам (\(active.count)):")
+        }
+
+        for (index, task) in active.enumerated() {
+            let silence = formatDurationRu(task.silenceDuration(at: now))
+            var details: [String] = [task.status.displayName, "молчит \(silence)"]
+            if assignee == nil || assignee?.isEmpty == true, !task.assignee.isEmpty {
+                details.insert(task.assignee, at: 0)
+            }
+            if !task.project.isEmpty {
+                details.append(task.project)
+            }
+            lines.append("\(index + 1). \(task.title) [\(details.joined(separator: " · "))]")
+        }
+        return lines.joined(separator: "\n")
+    }
 }

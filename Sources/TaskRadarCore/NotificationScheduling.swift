@@ -75,10 +75,16 @@ public final class NotificationScheduler: Sendable {
 
     private let client: any NotificationCenterClient
     public let maxPendingSlots: Int
+    private let quietHoursProvider: @Sendable () -> QuietHoursConfig
 
-    public init(client: any NotificationCenterClient, maxPendingSlots: Int = 64) {
+    public init(
+        client: any NotificationCenterClient,
+        maxPendingSlots: Int = 64,
+        quietHoursProvider: @escaping @Sendable () -> QuietHoursConfig = { QuietHoursConfig(isEnabled: false) }
+    ) {
         self.client = client
         self.maxPendingSlots = maxPendingSlots
+        self.quietHoursProvider = quietHoursProvider
     }
 
     public static func nagIdentifier(for taskID: UUID) -> String {
@@ -111,21 +117,25 @@ public final class NotificationScheduler: Sendable {
             }
         }
 
-        let catchUpIDs = Set(catchUpTasks.map(\.id))
-        let futureSlotLimit = max(0, maxPendingSlots - (catchUpTasks.isEmpty ? 0 : 1))
+        let quiet = quietHoursProvider()
+        let inQuietHours = quiet.isQuiet(at: now)
+        let effectiveCatchUpTasks = inQuietHours ? [] : catchUpTasks
+        let catchUpIDs = Set(effectiveCatchUpTasks.map(\.id))
+        let futureSlotLimit = max(0, maxPendingSlots - (effectiveCatchUpTasks.isEmpty ? 0 : 1))
 
         let selectedFuture = selectTopActiveTasks(
             tasks: tasks,
             now: now,
             catchUpIDs: catchUpIDs,
             deliveredDates: deliveredTaskDates,
+            quiet: quiet,
             limit: futureSlotLimit
         )
         let desiredFutureIDs = Set(selectedFuture.map { Self.nagIdentifier(for: $0.task.id) })
 
         await removeStaleNagRequests(existingPending: existingPending, keeping: desiredFutureIDs)
 
-        if catchUpTasks.count == 1, let task = catchUpTasks.first {
+        if effectiveCatchUpTasks.count == 1, let task = effectiveCatchUpTasks.first {
             let req = makeRequest(
                 for: task,
                 identifier: Self.immediateNagIdentifier(for: task.id),
@@ -134,8 +144,8 @@ public final class NotificationScheduler: Sendable {
                 now: now
             )
             try? await client.add(req)
-        } else if catchUpTasks.count >= 2 {
-            let req = makeSummaryRequest(for: catchUpTasks)
+        } else if effectiveCatchUpTasks.count >= 2 {
+            let req = makeSummaryRequest(for: effectiveCatchUpTasks)
             try? await client.add(req)
         }
 
@@ -144,11 +154,13 @@ public final class NotificationScheduler: Sendable {
             let identifier = Self.nagIdentifier(for: entry.task.id)
             scheduledIDs.append(identifier)
 
-            if entry.wasCatchUp || !existingPending.contains(identifier) {
+            let forceRescheduleForQuiet = inQuietHours && catchUpTasks.contains(where: { $0.id == entry.task.id })
+            if entry.wasCatchUp || forceRescheduleForQuiet || !existingPending.contains(identifier) {
                 let req = makeScheduledFutureRequest(
                     for: entry.task,
                     identifier: identifier,
                     nextDue: entry.nextDue,
+                    quiet: quiet,
                     now: now
                 )
                 try? await client.add(req)
@@ -156,9 +168,9 @@ public final class NotificationScheduler: Sendable {
         }
 
         return NotificationReconcileResult(
-            notifiedTaskIDs: catchUpTasks.map(\.id),
+            notifiedTaskIDs: effectiveCatchUpTasks.map(\.id),
             deliveredTaskDates: deliveredTaskDates,
-            sentSummary: catchUpTasks.count >= 2,
+            sentSummary: effectiveCatchUpTasks.count >= 2,
             scheduledIdentifiers: scheduledIDs
         )
     }
@@ -171,11 +183,13 @@ public final class NotificationScheduler: Sendable {
         now: Date
     ) async {
         let existingPending = Set(await client.pendingRequestIdentifiers())
+        let quiet = quietHoursProvider()
         let activeSorted = selectTopActiveTasks(
             tasks: tasks,
             now: now,
             catchUpIDs: [],
             deliveredDates: [:],
+            quiet: quiet,
             limit: maxPendingSlots
         )
         let desiredIDs = Set(activeSorted.map { Self.nagIdentifier(for: $0.task.id) })
@@ -203,19 +217,24 @@ public final class NotificationScheduler: Sendable {
             let identifier = Self.nagIdentifier(for: entry.task.id)
             let wasInvalidated = invalidatedTaskIDs.contains(entry.task.id)
             if wasInvalidated || !existingPending.contains(identifier) {
-                // If an already-overdue task had its details edited, schedule the next 4h cycle
+                // If an already-overdue task had its details edited, schedule the next cycle
                 // instead of firing a spurious 1s notification.
-                let effectiveNextDue: Date
+                let intervalCycle = entry.task.effectiveNagInterval
+                let rawCandidate: Date
                 if let rawNext = entry.task.nextScheduledNagDate(), rawNext > now {
-                    effectiveNextDue = rawNext
+                    rawCandidate = rawNext
                 } else {
-                    effectiveNextDue = now.addingTimeInterval(nagIntervalSeconds)
+                    rawCandidate = now.addingTimeInterval(intervalCycle)
                 }
+                let effectiveNextDue = quiet.isQuiet(at: rawCandidate)
+                    ? quiet.nextActiveTime(after: rawCandidate)
+                    : rawCandidate
 
                 let req = makeScheduledFutureRequest(
                     for: entry.task,
                     identifier: identifier,
                     nextDue: effectiveNextDue,
+                    quiet: quiet,
                     now: now
                 )
                 try? await client.add(req)
@@ -236,12 +255,16 @@ public final class NotificationScheduler: Sendable {
         await cancel(taskID: task.id)
         guard task.status.isActive else { return }
 
-        let rawNext = task.nextScheduledNagDate() ?? now.addingTimeInterval(nagIntervalSeconds)
-        let nextDue = rawNext > now ? rawNext : now.addingTimeInterval(nagIntervalSeconds)
+        let quiet = quietHoursProvider()
+        let intervalCycle = task.effectiveNagInterval
+        let rawNext = task.nextScheduledNagDate() ?? now.addingTimeInterval(intervalCycle)
+        let candidate = rawNext > now ? rawNext : now.addingTimeInterval(intervalCycle)
+        let nextDue = quiet.isQuiet(at: candidate) ? quiet.nextActiveTime(after: candidate) : candidate
         let req = makeScheduledFutureRequest(
             for: task,
             identifier: Self.nagIdentifier(for: task.id),
             nextDue: nextDue,
+            quiet: quiet,
             now: now
         )
         try? await client.add(req)
@@ -252,22 +275,27 @@ public final class NotificationScheduler: Sendable {
         now: Date,
         catchUpIDs: Set<UUID>,
         deliveredDates: [UUID: Date],
+        quiet: QuietHoursConfig,
         limit: Int
     ) -> [(task: TaskItem, nextDue: Date, wasCatchUp: Bool)] {
         let activeSorted = tasks
             .filter { $0.status.isActive }
             .map { task -> (task: TaskItem, nextDue: Date, wasCatchUp: Bool) in
                 let wasCatchUp = catchUpIDs.contains(task.id)
-                let nextDue: Date
+                let cycle = task.effectiveNagInterval
+                let baseNextDue: Date
                 if wasCatchUp {
-                    nextDue = now.addingTimeInterval(nagIntervalSeconds)
+                    baseNextDue = now.addingTimeInterval(cycle)
                 } else if let deliveredDate = deliveredDates[task.id] {
-                    nextDue = max(now.addingTimeInterval(1), deliveredDate.addingTimeInterval(nagIntervalSeconds))
+                    baseNextDue = max(now.addingTimeInterval(1), deliveredDate.addingTimeInterval(cycle))
                 } else {
-                    let rawNext = task.nextScheduledNagDate() ?? now.addingTimeInterval(nagIntervalSeconds)
-                    nextDue = max(now.addingTimeInterval(1), rawNext)
+                    let rawNext = task.nextScheduledNagDate() ?? now.addingTimeInterval(cycle)
+                    baseNextDue = max(now.addingTimeInterval(1), rawNext)
                 }
-                return (task, nextDue, wasCatchUp)
+                let adjustedNextDue = quiet.isQuiet(at: baseNextDue)
+                    ? max(now.addingTimeInterval(1), quiet.nextActiveTime(after: baseNextDue))
+                    : baseNextDue
+                return (task, adjustedNextDue, wasCatchUp)
             }
             .sorted { lhs, rhs in
                 if lhs.nextDue != rhs.nextDue { return lhs.nextDue < rhs.nextDue }
@@ -291,11 +319,13 @@ public final class NotificationScheduler: Sendable {
         for task: TaskItem,
         identifier: String,
         nextDue: Date,
+        quiet: QuietHoursConfig,
         now: Date
     ) -> ScheduledNotificationRequest {
         let remaining = max(1, nextDue.timeIntervalSince(now))
-        let shouldRepeat = remaining >= nagIntervalSeconds - 1
-        let interval = shouldRepeat ? nagIntervalSeconds : remaining
+        let cycle = task.effectiveNagInterval
+        let shouldRepeat = remaining >= cycle - 1 && !quiet.isEnabled
+        let interval = shouldRepeat ? cycle : remaining
         return makeRequest(
             for: task,
             identifier: identifier,

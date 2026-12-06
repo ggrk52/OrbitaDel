@@ -86,7 +86,9 @@ struct MenuBarPopoverView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(topActiveTasks) { task in
                         let overdue = task.isOverdue(at: store.now)
+                        let snoozed = task.isSnoozed(at: store.now)
                         let silence = task.silenceDuration(at: store.now)
+                        let remaining = task.remainingUntilNextNag(at: store.now)
 
                         HStack(alignment: .top, spacing: 9) {
                             PingProgressRing(task: task, now: store.now, size: 15)
@@ -101,12 +103,18 @@ struct MenuBarPopoverView: View {
                                     if !task.assignee.isEmpty {
                                         AssigneeAvatarPill(name: task.assignee, compact: true)
                                     }
-                                    Text(overdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(max(0, nagIntervalSeconds - silence)))")
-                                        .font(.caption2.monospacedDigit())
-                                        .fontWeight(overdue ? .semibold : .regular)
-                                        .foregroundStyle(overdue ? palette.urgentRed : .secondary)
-                                        .lineLimit(1)
-                                        .layoutPriority(1)
+                                    if snoozed, let wakeAt = task.snoozedUntil {
+                                        Label("до \(wakeAt.formatted(date: .omitted, time: .shortened))", systemImage: "moon.zzz")
+                                            .font(.caption2)
+                                            .foregroundStyle(palette.progressIndigo)
+                                    } else {
+                                        Text(overdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(remaining))")
+                                            .font(.caption2.monospacedDigit())
+                                            .fontWeight(overdue ? .semibold : .regular)
+                                            .foregroundStyle(overdue ? palette.urgentRed : .secondary)
+                                            .lineLimit(1)
+                                            .layoutPriority(1)
+                                    }
                                 }
                             }
 
@@ -149,6 +157,22 @@ struct MenuBarPopoverView: View {
                         .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: hoveredTaskID)
                         .onHover { hovering in
                             hoveredTaskID = hovering ? task.id : (hoveredTaskID == task.id ? nil : hoveredTaskID)
+                        }
+                        .contextMenu {
+                            Button("Пнул (сбросить таймер)") {
+                                Task { await store.recordPing(taskID: task.id) }
+                            }
+                            Button("Отложить на 1ч") {
+                                Task { await store.snoozeTask(taskID: task.id, by: 3_600) }
+                            }
+                            Button("Отложить до утра 10:00") {
+                                let wake = TaskSummaryBuilder.nextMorningDate(after: store.now)
+                                Task { await store.snoozeTask(taskID: task.id, until: wake, reason: "Отложено до утра 10:00") }
+                            }
+                            Button("Скопировать пинг-сводку") {
+                                let text = TaskSummaryBuilder.buildPingSummary(tasks: [task], assignee: task.assignee, now: store.now)
+                                copyTextToPasteboard(text)
+                            }
                         }
                         .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
                     }

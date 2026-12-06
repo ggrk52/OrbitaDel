@@ -7,6 +7,10 @@ struct SettingsView: View {
     @Binding var hotKeyEnabled: Bool
     @Binding var hotKeyPreset: HotKeyPreset
     @Binding var appearanceMode: AppAppearanceMode
+    @Binding var hideDockIconWhenClosed: Bool
+    @Binding var quietHours: QuietHoursConfig
+    @Binding var launchAtLoginEnabled: Bool
+    let launchAtLoginMessage: String?
     let notificationClient: SystemNotificationClient
 
     @State private var authStatus: UNAuthorizationStatus = .notDetermined
@@ -33,6 +37,48 @@ struct SettingsView: View {
                     ForEach(AppAppearanceMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
+                }
+            }
+
+            Section("Система и фон") {
+                Toggle("Запускать при входе в macOS", isOn: $launchAtLoginEnabled)
+
+                if let launchAtLoginMessage {
+                    Text(launchAtLoginMessage)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+
+                Toggle("Скрывать иконку в Dock, когда окно закрыто", isOn: $hideDockIconWhenClosed)
+                Text("Приложение продолжает работать в меню-баре и слать уведомления.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Тихие часы") {
+                Toggle("Не беспокоить в ночное время", isOn: $quietHours.isEnabled)
+
+                if quietHours.isEnabled {
+                    HStack {
+                        Picker("С", selection: $quietHours.startHour) {
+                            ForEach(0..<24, id: \.self) { hour in
+                                Text(String(format: "%02d:00", hour)).tag(hour)
+                            }
+                        }
+                        .frame(width: 150)
+
+                        Spacer()
+
+                        Picker("До", selection: $quietHours.endHour) {
+                            ForEach(0..<24, id: \.self) { hour in
+                                Text(String(format: "%02d:00", hour)).tag(hour)
+                            }
+                        }
+                        .frame(width: 150)
+                    }
+                    Text("Напоминания, попавшие в тихие часы, автоматически перенесутся на \(String(format: "%02d:00", quietHours.endHour)).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 
@@ -100,7 +146,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 450)
+        .frame(width: 480, height: 610)
         .task {
             authStatus = await notificationClient.currentAuthorizationStatus()
         }

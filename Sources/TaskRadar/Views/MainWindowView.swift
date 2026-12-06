@@ -22,8 +22,12 @@ struct MainWindowView: View {
     @State private var newAssignee = ""
     @State private var newProject = ""
     @State private var newStatus: TaskStatus = .waiting
+    @State private var newNagPreset: NagIntervalPreset = .fourHours
+    @State private var newHasDueDate = false
+    @State private var newDueDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
     @State private var collapsedParentIDs: Set<UUID> = []
     @State private var pendingDoneConfirmation: PendingDoneConfirmation?
+    @State private var undoDismissTask: Task<Void, Never>?
     @Namespace private var sidebarNamespace
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
@@ -117,10 +121,51 @@ struct MainWindowView: View {
                         }
                     }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
+
+                    Button("") {
+                        guard store.lastDeletedSnapshot != nil else { return }
+                        Task { await store.undoLastDelete() }
+                    }
+                    .keyboardShortcut("z", modifiers: .command)
                 }
                 .opacity(0)
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
+            }
+
+            if let deleted = store.lastDeletedSnapshot, !showingCommandPalette {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        Image(systemName: "trash.slash")
+                            .foregroundStyle(.secondary)
+                        Text("Удалена «\(deleted.task.title)»")
+                            .font(.callout)
+                            .lineLimit(1)
+                        Button("Отменить (⌘Z)") {
+                            undoDismissTask?.cancel()
+                            Task { await store.undoLastDelete() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        Button {
+                            undoDismissTask?.cancel()
+                            store.clearLastDeletedSnapshot()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption2)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.hairlineBorder, lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.24), radius: 14, y: 6)
+                    .padding(.bottom, 18)
+                }
+                .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                .zIndex(40)
             }
 
             if showingCommandPalette {
@@ -158,6 +203,16 @@ struct MainWindowView: View {
         }
         .sheet(isPresented: $showingNewTaskSheet) {
             newTaskSheet
+        }
+        .onChange(of: store.lastDeletedSnapshot?.task.id) { _, newValue in
+            undoDismissTask?.cancel()
+            guard let newValue else { return }
+            undoDismissTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(6))
+                if store.lastDeletedSnapshot?.task.id == newValue {
+                    store.clearLastDeletedSnapshot()
+                }
+            }
         }
         .confirmationDialog(
             "У задачи есть незакрытые подзадачи",
@@ -370,6 +425,86 @@ struct MainWindowView: View {
                         .buttonStyle(.plain)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                        .contextMenu {
+                            Button("Скопировать пинг-сводку для \(assignee)") {
+                                let matching = store.tasks.filter {
+                                    $0.status.isActive && $0.assignee.localizedCaseInsensitiveCompare(assignee) == .orderedSame
+                                }
+                                copyTextToPasteboard(TaskSummaryBuilder.buildPingSummary(tasks: matching, assignee: assignee, now: store.now))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !store.distinctProjects.isEmpty {
+                Section("Проекты") {
+                    Button {
+                        let select = { store.selectedProject = nil }
+                        if reduceMotion { select() } else { withAnimation(RadarMotion.pillSlide, select) }
+                    } label: {
+                        HStack {
+                            Text("Все проекты")
+                                .foregroundStyle(store.selectedProject == nil ? palette.activeBlue : .primary)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background {
+                            if store.selectedProject == nil {
+                                RoundedRectangle(cornerRadius: 7)
+                                    .fill(palette.activeBlue.opacity(0.15))
+                                    .matchedGeometryEffect(id: "sidebarProjectPill", in: sidebarNamespace)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+
+                    ForEach(store.distinctProjects, id: \.self) { project in
+                        let isProjectSelected = store.selectedProject == project
+                        Button {
+                            let select = { store.selectedProject = project }
+                            if reduceMotion { select() } else { withAnimation(RadarMotion.pillSlide, select) }
+                        } label: {
+                            HStack {
+                                Label(project, systemImage: "folder")
+                                    .lineLimit(1)
+                                    .foregroundStyle(isProjectSelected ? palette.activeBlue : .primary)
+                                Spacer()
+                                let activeCount = store.tasks.count {
+                                    $0.status.isActive && $0.project.localizedCaseInsensitiveCompare(project) == .orderedSame
+                                }
+                                if activeCount > 0 {
+                                    Text("\(activeCount)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background {
+                                if isProjectSelected {
+                                    RoundedRectangle(cornerRadius: 7)
+                                        .fill(palette.activeBlue.opacity(0.15))
+                                        .matchedGeometryEffect(id: "sidebarProjectPill", in: sidebarNamespace)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 1, leading: 6, bottom: 1, trailing: 6))
+                        .contextMenu {
+                            Button("Скопировать сводку по проекту «\(project)»") {
+                                let matching = store.tasks.filter {
+                                    $0.status.isActive && $0.project.localizedCaseInsensitiveCompare(project) == .orderedSame
+                                }
+                                copyTextToPasteboard(TaskSummaryBuilder.buildPingSummary(tasks: matching, assignee: nil, now: store.now))
+                            }
+                        }
                     }
                 }
             }
@@ -479,6 +614,29 @@ struct MainWindowView: View {
                         }
                     )
                     .tag(row.task.id)
+                    .contextMenu {
+                        if row.task.status.isActive {
+                            Button("Пнул (сбросить таймер)") {
+                                Task { await store.recordPing(taskID: row.task.id) }
+                            }
+                            Button("Отложить на 1ч") {
+                                Task { await store.snoozeTask(taskID: row.task.id, by: 3_600) }
+                            }
+                            Button("Отложить до утра 10:00") {
+                                let wake = TaskSummaryBuilder.nextMorningDate(after: store.now)
+                                Task { await store.snoozeTask(taskID: row.task.id, until: wake, reason: "Отложено до утра 10:00") }
+                            }
+                            Button("Выполнено") {
+                                requestStatusChange(for: row.task, status: .done)
+                            }
+                            Divider()
+                        }
+                        Button("Скопировать пинг-сводку") {
+                            copyTextToPasteboard(
+                                TaskSummaryBuilder.buildPingSummary(tasks: [row.task], assignee: row.task.assignee, now: store.now)
+                            )
+                        }
+                    }
                 }
             }
             .listStyle(.inset)
@@ -563,12 +721,54 @@ struct MainWindowView: View {
                 }
             }
 
+            if !store.distinctProjects.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(store.distinctProjects.prefix(6), id: \.self) { proj in
+                            Button {
+                                newProject = proj
+                            } label: {
+                                Text("#\(proj)")
+                                    .font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(palette.subtleSurface, in: Capsule())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(TactileButtonStyle())
+                        }
+                    }
+                }
+            }
+
             Picker("Начальный статус", selection: $newStatus) {
                 ForEach(TaskStatus.allCases.filter(\.isActive)) { status in
                     Text(status.displayName).tag(status)
                 }
             }
             .pickerStyle(.segmented)
+
+            HStack {
+                Text("Пинг:")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Picker("Интервал пинга", selection: $newNagPreset) {
+                    ForEach(NagIntervalPreset.allCases) { preset in
+                        Text(preset.shortLabel).tag(preset)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+
+                Spacer()
+
+                Toggle("Дедлайн", isOn: $newHasDueDate)
+                    .toggleStyle(.checkbox)
+                if newHasDueDate {
+                    DatePicker("", selection: $newDueDate, displayedComponents: [.date, .hourAndMinute])
+                        .labelsHidden()
+                }
+            }
 
             HStack {
                 Spacer()
@@ -582,12 +782,23 @@ struct MainWindowView: View {
                     let assignee = newAssignee
                     let project = newProject
                     let status = newStatus
+                    let interval: TimeInterval? = (newNagPreset == .fourHours) ? nil : newNagPreset.rawValue
+                    let due: Date? = newHasDueDate ? newDueDate : nil
                     Task {
-                        if await store.addTask(title: title, assignee: assignee, project: project, status: status) != nil {
+                        if await store.addTask(
+                            title: title,
+                            assignee: assignee,
+                            project: project,
+                            status: status,
+                            nagIntervalSecondsOverride: interval,
+                            dueDate: due
+                        ) != nil {
                             newTitle = ""
                             newAssignee = ""
                             newProject = ""
                             newStatus = .waiting
+                            newNagPreset = .fourHours
+                            newHasDueDate = false
                             showingNewTaskSheet = false
                         }
                     }
@@ -647,6 +858,8 @@ private struct TaskDetailInspectorView: View {
     @State private var relationAssignee = ""
     @State private var pingFlash = false
     @State private var hoveredChainID: UUID?
+    @State private var copiedPingSummary = false
+    @State private var dueDateDraft: Date
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -663,6 +876,12 @@ private struct TaskDetailInspectorView: View {
         _titleDraft = State(initialValue: task.title)
         _assigneeDraft = State(initialValue: task.assignee)
         _projectDraft = State(initialValue: task.project)
+        _dueDateDraft = State(initialValue: task.dueDate ?? Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
+    }
+
+    private var detectedURLs: [URL] {
+        let allText = ([task.title] + task.updates.map(\.summary)).joined(separator: "\n")
+        return TaskSummaryBuilder.extractURLs(from: allText)
     }
 
     private var hasUnsavedDetails: Bool {
@@ -726,6 +945,26 @@ private struct TaskDetailInspectorView: View {
                         font: .body
                     )
 
+                    if !detectedURLs.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(detectedURLs, id: \.absoluteString) { url in
+                                    Link(destination: url) {
+                                        Label(url.host() ?? url.absoluteString, systemImage: "link")
+                                            .font(.caption2.weight(.medium))
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(palette.activeBlue.opacity(0.12), in: Capsule())
+                                            .overlay(Capsule().stroke(palette.activeBlue.opacity(0.32), lineWidth: 1))
+                                            .foregroundStyle(palette.activeBlue)
+                                    }
+                                    .buttonStyle(TactileButtonStyle())
+                                }
+                            }
+                        }
+                    }
+
                     HStack(alignment: .top) {
                         ExpandingTextInput(
                             placeholder: "Кого пинать",
@@ -755,6 +994,103 @@ private struct TaskDetailInspectorView: View {
                                     .buttonStyle(TactileButtonStyle())
                                 }
                             }
+                        }
+                    }
+
+                    if !store.distinctProjects.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(store.distinctProjects.prefix(6), id: \.self) { proj in
+                                    Button {
+                                        projectDraft = proj
+                                    } label: {
+                                        Text("#\(proj)")
+                                            .font(.caption2.weight(.medium))
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 3)
+                                            .background(palette.subtleSurface, in: Capsule())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .buttonStyle(TactileButtonStyle())
+                                }
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text("Интервал пинга:")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                            ForEach(NagIntervalPreset.allCases) { preset in
+                                let isCurrent = abs(task.effectiveNagInterval - preset.rawValue) < 1
+                                Button(preset.shortLabel) {
+                                    let overrideValue: TimeInterval? = (preset == .fourHours) ? nil : preset.rawValue
+                                    Task { await store.updateNagInterval(taskID: task.id, interval: overrideValue) }
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(isCurrent ? palette.activeBlue : .secondary)
+                                .controlSize(.mini)
+                            }
+
+                            Spacer()
+                        }
+
+                        if task.status.isActive {
+                            HStack(spacing: 6) {
+                                Text("Отложить:")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Button("1ч") {
+                                    Task { await store.snoozeTask(taskID: task.id, by: 3_600) }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+
+                                Button("4ч") {
+                                    Task { await store.snoozeTask(taskID: task.id, by: 14_400) }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+
+                                Button("До 10:00") {
+                                    let wake = TaskSummaryBuilder.nextMorningDate(after: store.now)
+                                    Task { await store.snoozeTask(taskID: task.id, until: wake, reason: "Отложено до утра 10:00") }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+
+                                Spacer()
+                            }
+                        }
+
+                        HStack(spacing: 8) {
+                            Toggle("Дедлайн", isOn: Binding(
+                                get: { task.dueDate != nil },
+                                set: { enabled in
+                                    Task { await store.updateDueDate(taskID: task.id, dueDate: enabled ? dueDateDraft : nil) }
+                                }
+                            ))
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+
+                            if task.dueDate != nil {
+                                DatePicker(
+                                    "",
+                                    selection: Binding(
+                                        get: { task.dueDate ?? dueDateDraft },
+                                        set: { newDate in
+                                            dueDateDraft = newDate
+                                            Task { await store.updateDueDate(taskID: task.id, dueDate: newDate) }
+                                        }
+                                    ),
+                                    displayedComponents: [.date, .hourAndMinute]
+                                )
+                                .labelsHidden()
+                                .controlSize(.small)
+                            }
+                            Spacer()
                         }
                     }
 
@@ -830,6 +1166,30 @@ private struct TaskDetailInspectorView: View {
                                 }
                             }
                             .buttonStyle(.bordered)
+
+                            Spacer()
+
+                            Button {
+                                let text = TaskSummaryBuilder.buildPingSummary(tasks: [task], assignee: task.assignee, now: store.now)
+                                copyTextToPasteboard(text)
+                                withAnimation(reduceMotion ? nil : RadarMotion.bouncySpring) {
+                                    copiedPingSummary = true
+                                }
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(1300))
+                                    withAnimation(reduceMotion ? nil : RadarMotion.snappyEaseOut) {
+                                        copiedPingSummary = false
+                                    }
+                                }
+                            } label: {
+                                Label(
+                                    copiedPingSummary ? "Скопировано" : "Скопировать пинг",
+                                    systemImage: copiedPingSummary ? "checkmark" : "doc.on.clipboard"
+                                )
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(copiedPingSummary ? palette.doneGreen : nil)
+                            .controlSize(.small)
                         }
                     }
                 } else {
@@ -874,6 +1234,11 @@ private struct TaskDetailInspectorView: View {
                             }
                         }
                         .padding(.vertical, 2)
+                        .contextMenu {
+                            Button("Копировать текст") {
+                                copyTextToPasteboard(entry.summary)
+                            }
+                        }
                         .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
                     }
                 }
@@ -1218,10 +1583,16 @@ private struct TaskDetailInspectorView: View {
     private var nagBannerCard: some View {
         let silence = task.silenceDuration(at: store.now)
         let isOverdue = task.isOverdue(at: store.now)
-        let remaining = max(0, nagIntervalSeconds - silence)
+        let isSnoozed = task.isSnoozed(at: store.now)
+        let remaining = task.remainingUntilNextNag(at: store.now)
+        let intervalText = formatDurationRu(task.effectiveNagInterval)
         let bannerAccent = pingFlash
             ? palette.doneGreen
-            : (!task.status.isActive ? palette.doneGreen : (isOverdue ? palette.urgentRed : palette.activeBlue))
+            : (!task.status.isActive
+                ? palette.doneGreen
+                : (isSnoozed
+                    ? palette.progressIndigo
+                    : (isOverdue ? palette.urgentRed : palette.activeBlue)))
 
         return HStack(spacing: 12) {
             PingProgressRing(task: task, now: store.now, size: 22)
@@ -1233,22 +1604,37 @@ private struct TaskDetailInspectorView: View {
                     Text("Уведомления отключены")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else if isSnoozed, let wakeAt = task.snoozedUntil {
+                    Text("Отложено до \(wakeAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.progressIndigo)
+                    Text("Проснётся через \(formatDurationRu(remaining))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 } else if isOverdue {
                     Text("Пора пнуть! Без апдейта \(formatDurationRu(silence))")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(palette.urgentRed)
-                    Text("Уведомление повторяется каждые 4 часа до обновления")
+                    Text("Уведомление повторяется каждые \(intervalText) до обновления")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
                     Text("До следующего пинга \(formatDurationRu(remaining))")
                         .font(.subheadline.weight(.semibold).monospacedDigit())
-                    Text("Обновлялось \(formatDurationRu(silence)) назад")
+                    Text("Обновлялось \(formatDurationRu(silence)) назад · шаг \(intervalText)")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
             Spacer()
+
+            if isSnoozed {
+                Button("Снять") {
+                    Task { await store.clearSnooze(taskID: task.id) }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
         }
         .padding(12)
         .background(bannerAccent.opacity(pingFlash ? 0.20 : 0.11), in: RoundedRectangle(cornerRadius: 10))

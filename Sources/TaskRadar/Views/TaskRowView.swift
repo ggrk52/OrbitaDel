@@ -25,11 +25,13 @@ struct TaskRowView: View {
         if !task.status.isActive {
             return "Выполнено"
         }
+        if task.isSnoozed(at: now), let wakeAt = task.snoozedUntil {
+            return "Спит до \(wakeAt.formatted(date: .omitted, time: .shortened))"
+        }
         if isOverdue {
             return "Молчит \(formatDurationRu(silence))"
         }
-        let remaining = max(0, nagIntervalSeconds - silence)
-        return "До пинга \(formatDurationRu(remaining))"
+        return "До пинга \(formatDurationRu(task.remainingUntilNextNag(at: now)))"
     }
 
     private var hasRelationBadges: Bool {
@@ -104,6 +106,37 @@ struct TaskRowView: View {
                                 in: RoundedRectangle(cornerRadius: 5)
                             )
                             .foregroundStyle(isSelected ? .white : .secondary)
+                    }
+
+                    if task.nagIntervalSecondsOverride != nil {
+                        Text(formatDurationRu(task.effectiveNagInterval))
+                            .font(.caption2.monospacedDigit())
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(
+                                isSelected ? Color.white.opacity(0.18) : palette.subtleSurface,
+                                in: RoundedRectangle(cornerRadius: 4)
+                            )
+                            .foregroundStyle(isSelected ? .white : .secondary)
+                    }
+
+                    if let dueDate = task.dueDate, task.status.isActive {
+                        let dueOverdue = task.isDueOverdue(at: now)
+                        Label(dueDate.formatted(date: .abbreviated, time: .omitted), systemImage: "calendar")
+                            .font(.caption2.monospacedDigit())
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(
+                                isSelected
+                                    ? Color.white.opacity(0.20)
+                                    : (dueOverdue ? palette.urgentRed.opacity(0.15) : palette.warningAmber.opacity(0.14)),
+                                in: RoundedRectangle(cornerRadius: 4)
+                            )
+                            .foregroundStyle(
+                                isSelected
+                                    ? .white
+                                    : (dueOverdue ? palette.urgentRed : palette.warningAmber)
+                            )
                     }
 
                     Menu {

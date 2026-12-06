@@ -6,9 +6,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
     private var quickCapturePanel: NSPanel?
     private var quickCaptureBuilder: (@MainActor () -> AnyView)?
     private var openMainWindowAction: (@MainActor () -> Void)?
+    private var hideDockIconWhenClosed = false
+    private var windowCloseObserver: NSObjectProtocol?
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)
+        refreshActivationPolicy(forceRegularIfAnyWindowVisible: true)
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notif in
+            let closedWindow = notif.object as? NSWindow
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.refreshActivationPolicy(excluding: closedWindow)
+            }
+        }
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -30,7 +43,40 @@ public final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegat
         openMainWindowAction = action
     }
 
+    public func setHideDockIconWhenClosed(_ enabled: Bool) {
+        hideDockIconWhenClosed = enabled
+        refreshActivationPolicy(forceRegularIfAnyWindowVisible: false)
+    }
+
+    public func ensureRegularActivation() {
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+        }
+    }
+
+    private func refreshActivationPolicy(excluding closedWindow: NSWindow? = nil, forceRegularIfAnyWindowVisible: Bool = false) {
+        guard let app = NSApp else { return }
+        guard hideDockIconWhenClosed else {
+            if app.activationPolicy() != .regular {
+                app.setActivationPolicy(.regular)
+            }
+            return
+        }
+
+        let hasVisibleWindow = app.windows.contains { window in
+            window !== closedWindow && !(window is NSPanel) && window.isVisible && window.canBecomeMain
+        }
+        if hasVisibleWindow || forceRegularIfAnyWindowVisible {
+            if app.activationPolicy() != .regular {
+                app.setActivationPolicy(.regular)
+            }
+        } else if app.activationPolicy() != .accessory {
+            app.setActivationPolicy(.accessory)
+        }
+    }
+
     public func showMainWindow() {
+        ensureRegularActivation()
         NSApp.activate(ignoringOtherApps: true)
         if let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain }) {
             window.makeKeyAndOrderFront(nil)

@@ -10,6 +10,7 @@ struct QuickCapturePanelView: View {
     @State private var assignee = ""
     @State private var project = ""
     @State private var status: TaskStatus = .waiting
+    @State private var nagPreset: NagIntervalPreset = .fourHours
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
 
@@ -20,7 +21,7 @@ struct QuickCapturePanelView: View {
                 Text("Быстрая задача")
                     .font(.headline)
                 Spacer()
-                Text("4ч пинг 24/7")
+                Text("\(nagPreset.shortLabel) пинг 24/7")
                     .font(.caption.monospacedDigit())
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
@@ -73,6 +74,26 @@ struct QuickCapturePanelView: View {
                 }
             }
 
+            if !store.distinctProjects.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(store.distinctProjects.prefix(5), id: \.self) { proj in
+                            Button {
+                                project = proj
+                            } label: {
+                                Text("#\(proj)")
+                                    .font(.caption2.weight(.medium))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 3)
+                                    .background(palette.subtleSurface, in: Capsule())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(TactileButtonStyle())
+                        }
+                    }
+                }
+            }
+
             HStack {
                 Picker("Статус", selection: $status) {
                     ForEach(TaskStatus.allCases.filter(\.isActive)) { item in
@@ -80,13 +101,17 @@ struct QuickCapturePanelView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 150)
+                .frame(width: 130)
+
+                Picker("Пинг", selection: $nagPreset) {
+                    ForEach(NagIntervalPreset.allCases) { preset in
+                        Text(preset.shortLabel).tag(preset)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 156)
 
                 Spacer()
-
-                Text("Enter — сохранить · Esc — закрыть")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
 
                 Button("Сохранить") {
                     saveAndClose()
@@ -110,13 +135,15 @@ struct QuickCapturePanelView: View {
         let capturedAssignee = assignee
         let capturedProject = project
         let capturedStatus = status
+        let capturedInterval: TimeInterval? = (nagPreset == .fourHours) ? nil : nagPreset.rawValue
 
         Task {
             await store.addTask(
                 title: capturedTitle,
                 assignee: capturedAssignee,
                 project: capturedProject,
-                status: capturedStatus
+                status: capturedStatus,
+                nagIntervalSecondsOverride: capturedInterval
             )
         }
         onClose()

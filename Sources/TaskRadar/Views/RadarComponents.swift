@@ -2,6 +2,13 @@ import AppKit
 import SwiftUI
 import TaskRadarCore
 
+@MainActor
+func copyTextToPasteboard(_ text: String) {
+    guard !text.isEmpty else { return }
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+}
+
 /// Brand mark for TaskRadar ("Orbit Pulse"): 270° cobalt countdown arc, central beacon dot, and coral signal node.
 struct OrbitPulseLogoMark: View {
     var size: CGFloat = 24
