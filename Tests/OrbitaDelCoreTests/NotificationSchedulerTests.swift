@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import NudgeOrbitCore
+@testable import OrbitaDelCore
 
 actor MockNotificationCenterClient: NotificationCenterClient {
     var requestsByID: [String: ScheduledNotificationRequest] = [:]

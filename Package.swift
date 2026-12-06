@@ -2,28 +2,28 @@
 import PackageDescription
 
 let package = Package(
-    name: "NudgeOrbit",
+    name: "OrbitaDel",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "NudgeOrbitCore", targets: ["NudgeOrbitCore"]),
-        .executable(name: "NudgeOrbit", targets: ["NudgeOrbit"])
+        .library(name: "OrbitaDelCore", targets: ["OrbitaDelCore"]),
+        .executable(name: "OrbitaDel", targets: ["OrbitaDel"])
     ],
     targets: [
         .target(
-            name: "NudgeOrbitCore"
+            name: "OrbitaDelCore"
         ),
         .executableTarget(
-            name: "NudgeOrbit",
-            dependencies: ["NudgeOrbitCore"],
+            name: "OrbitaDel",
+            dependencies: ["OrbitaDelCore"],
             linkerSettings: [
                 .linkedFramework("Carbon")
             ]
         ),
         .testTarget(
-            name: "NudgeOrbitCoreTests",
-            dependencies: ["NudgeOrbitCore"]
+            name: "OrbitaDelCoreTests",
+            dependencies: ["OrbitaDelCore"]
         )
     ]
 )

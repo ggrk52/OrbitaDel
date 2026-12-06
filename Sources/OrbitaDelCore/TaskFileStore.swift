@@ -18,7 +18,7 @@ public enum TaskStoreLoadError: Error, LocalizedError, Sendable {
 
 public final class TaskFileStore: TaskPersisting, Sendable {
     public let fileURL: URL
-    private let legacySourceURL: URL?
+    private let legacySourceURLs: [URL]
 
     public init(
         fileURL: URL = TaskFileStore.defaultFileURL(),
@@ -26,11 +26,11 @@ public final class TaskFileStore: TaskPersisting, Sendable {
     ) {
         self.fileURL = fileURL
         if let legacySourceURL {
-            self.legacySourceURL = legacySourceURL
+            self.legacySourceURLs = [legacySourceURL]
         } else if fileURL == Self.defaultFileURL() {
-            self.legacySourceURL = Self.legacyDefaultFileURL()
+            self.legacySourceURLs = Self.legacyDefaultFileURLs()
         } else {
-            self.legacySourceURL = nil
+            self.legacySourceURLs = []
         }
     }
 
@@ -38,34 +38,39 @@ public final class TaskFileStore: TaskPersisting, Sendable {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
         return appSupport
-            .appendingPathComponent("NudgeOrbit", isDirectory: true)
+            .appendingPathComponent("OrbitaDel", isDirectory: true)
             .appendingPathComponent("tasks.json")
     }
 
-    public static func legacyDefaultFileURL() -> URL {
+    public static func legacyDefaultFileURLs() -> [URL] {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
-        return appSupport
-            .appendingPathComponent("TaskRadar", isDirectory: true)
-            .appendingPathComponent("tasks.json")
+        return [
+            appSupport.appendingPathComponent("NudgeOrbit", isDirectory: true).appendingPathComponent("tasks.json"),
+            appSupport.appendingPathComponent("TaskRadar", isDirectory: true).appendingPathComponent("tasks.json")
+        ]
     }
 
-    public static func migrateLegacyStoreIfNeeded(from legacyURL: URL, to targetURL: URL) {
+    public static func migrateLegacyStoreIfNeeded(from legacyURLs: [URL], to targetURL: URL) {
         let fm = FileManager.default
-        guard !fm.fileExists(atPath: targetURL.path),
-              fm.fileExists(atPath: legacyURL.path),
-              legacyURL.standardizedFileURL != targetURL.standardizedFileURL else {
-            return
+        guard !fm.fileExists(atPath: targetURL.path) else { return }
+        for legacyURL in legacyURLs {
+            guard fm.fileExists(atPath: legacyURL.path),
+                  legacyURL.standardizedFileURL != targetURL.standardizedFileURL else {
+                continue
+            }
+            let targetDir = targetURL.deletingLastPathComponent()
+            try? fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
+            if (try? fm.copyItem(at: legacyURL, to: targetURL)) != nil {
+                return
+            }
         }
-        let targetDir = targetURL.deletingLastPathComponent()
-        try? fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
-        try? fm.copyItem(at: legacyURL, to: targetURL)
     }
 
     public func load() throws -> [TaskItem] {
         let fm = FileManager.default
-        if let legacySourceURL {
-            Self.migrateLegacyStoreIfNeeded(from: legacySourceURL, to: fileURL)
+        if !legacySourceURLs.isEmpty {
+            Self.migrateLegacyStoreIfNeeded(from: legacySourceURLs, to: fileURL)
         }
         guard fm.fileExists(atPath: fileURL.path) else {
             return []

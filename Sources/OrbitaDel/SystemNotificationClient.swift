@@ -1,6 +1,6 @@
 import Foundation
 import UserNotifications
-import NudgeOrbitCore
+import OrbitaDelCore
 
 public final class SystemNotificationClient: NSObject, NotificationCenterClient, UNUserNotificationCenterDelegate, @unchecked Sendable {
     public static let pingActionIdentifier = "PING_NOW"
@@ -121,8 +121,8 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
 
     public func sendTestNotification() async throws {
         let req = ScheduledNotificationRequest(
-            identifier: "nudge-orbit-test-\(UUID().uuidString)",
-            title: "NudgeOrbit работает",
+            identifier: "orbita-del-test-\(UUID().uuidString)",
+            title: "Орбита Дел работает",
             subtitle: "Проверка уведомлений",
             body: "Умные напоминания по задачам активны.",
             categoryIdentifier: NotificationScheduler.summaryCategory,

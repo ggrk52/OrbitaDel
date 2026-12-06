@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import NudgeOrbitCore
+@testable import OrbitaDelCore
 
 @MainActor
 private func makeFeatureStore(
@@ -297,19 +297,19 @@ private extension TaskStore {
         )
     }
 
-    let appFile = sourcesDir.appendingPathComponent("NudgeOrbit/NudgeOrbitApp.swift")
+    let appFile = sourcesDir.appendingPathComponent("OrbitaDel/OrbitaDelApp.swift")
     let appSource = try String(contentsOf: appFile, encoding: .utf8)
-    #expect(appSource.contains("NudgeOrbitMenuBarIcon.templateImage"))
+    #expect(appSource.contains("OrbitaDelMenuBarIcon.templateImage"))
     #expect(appSource.contains("makeTemplateImage()") == false)
 }
 
 @Test func migratesLegacyTaskRadarStoreLosslessly() throws {
     let fm = FileManager.default
-    let tempDir = fm.temporaryDirectory.appendingPathComponent("NudgeOrbitMigrationTests-\(UUID().uuidString)", isDirectory: true)
+    let tempDir = fm.temporaryDirectory.appendingPathComponent("OrbitaDelMigrationTests-\(UUID().uuidString)", isDirectory: true)
     defer { try? fm.removeItem(at: tempDir) }
 
     let legacyFile = tempDir.appendingPathComponent("TaskRadar/tasks.json")
-    let targetFile = tempDir.appendingPathComponent("NudgeOrbit/tasks.json")
+    let targetFile = tempDir.appendingPathComponent("OrbitaDel/tasks.json")
 
     let legacyStore = TaskFileStore(fileURL: legacyFile)
     let seed = [TaskItem(title: "Мигрированная задача", assignee: "ЮНУ", project: "Core", status: .waiting)]

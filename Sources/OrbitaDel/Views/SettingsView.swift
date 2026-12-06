@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import UserNotifications
-import NudgeOrbitCore
+import OrbitaDelCore
 
 struct SettingsView: View {
     @Binding var hotKeyEnabled: Bool
@@ -20,10 +20,10 @@ struct SettingsView: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    NudgeOrbitLogoMark(size: 48, animated: true)
+                    OrbitaDelLogoMark(size: 48, animated: true)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 7) {
-                            Text("NudgeOrbit")
+                            Text("Орбита Дел")
                                 .font(RadarType.display)
                             Text("v1.0.0 · MIT")
                                 .font(RadarType.monoKeycap)

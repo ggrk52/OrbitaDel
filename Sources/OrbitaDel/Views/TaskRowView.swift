@@ -1,5 +1,5 @@
 import SwiftUI
-import NudgeOrbitCore
+import OrbitaDelCore
 
 struct TaskRowView: View {
     let row: VisibleTaskRow

@@ -1,5 +1,5 @@
 import SwiftUI
-import NudgeOrbitCore
+import OrbitaDelCore
 
 enum AppAppearanceMode: String, CaseIterable, Identifiable, Sendable {
     case system

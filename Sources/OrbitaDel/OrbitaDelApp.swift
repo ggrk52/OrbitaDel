@@ -3,7 +3,7 @@ import Observation
 import os
 import ServiceManagement
 import SwiftUI
-import NudgeOrbitCore
+import OrbitaDelCore
 
 private final class QuietHoursLockBox: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: QuietHoursConfig())
@@ -151,11 +151,10 @@ final class AppController {
 
     private static func migrateLegacyDefaultsIfNeeded() {
         let defaults = UserDefaults.standard
-        let markerKey = "didMigrateLegacyTaskRadarDefaults"
+        let markerKey = "didMigrateLegacyOrbitaDelDefaults"
         guard !defaults.bool(forKey: markerKey) else { return }
         defer { defaults.set(true, forKey: markerKey) }
 
-        guard let legacy = UserDefaults(suiteName: "com.local.TaskRadar") else { return }
         let keys = [
             "hotKeyEnabled",
             "hotKeyPreset",
@@ -164,9 +163,12 @@ final class AppController {
             "quietHoursConfig",
             "workspaceViewMode"
         ]
-        for key in keys where defaults.object(forKey: key) == nil {
-            if let value = legacy.object(forKey: key) {
-                defaults.set(value, forKey: key)
+        for suite in ["dev.nudgeorbit.app", "com.local.TaskRadar"] {
+            guard let legacy = UserDefaults(suiteName: suite) else { continue }
+            for key in keys where defaults.object(forKey: key) == nil {
+                if let value = legacy.object(forKey: key) {
+                    defaults.set(value, forKey: key)
+                }
             }
         }
     }
@@ -280,14 +282,14 @@ final class AppController {
 }
 
 @main
-struct NudgeOrbitApp: App {
+struct OrbitaDelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @State private var controller = AppController()
 
     var body: some Scene {
-        Window("NudgeOrbit", id: "main") {
+        Window("Орбита Дел", id: "main") {
             MainWindowView(store: controller.store)
                 .environment(\.font, RadarType.body)
                 .preferredColorScheme(controller.appearanceMode.colorScheme)
@@ -326,7 +328,7 @@ struct NudgeOrbitApp: App {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(nsImage: NudgeOrbitMenuBarIcon.templateImage)
+                Image(nsImage: OrbitaDelMenuBarIcon.templateImage)
                 if controller.store.overdueCount > 0 {
                     Text("\(controller.store.overdueCount)")
                         .monospacedDigit()

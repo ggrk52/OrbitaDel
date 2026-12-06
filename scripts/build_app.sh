@@ -4,8 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-APP_NAME="NudgeOrbit"
-BUNDLE_ID="dev.nudgeorbit.app"
+APP_NAME="OrbitaDel"
+DISPLAY_NAME="Орбита Дел"
+BUNDLE_ID="dev.orbitadel.app"
 BUILD_APP_DIR="$ROOT_DIR/build/${APP_NAME}.app"
 INSTALL_DIR="$HOME/Applications"
 INSTALL_APP_DIR="$INSTALL_DIR/${APP_NAME}.app"
@@ -178,9 +179,9 @@ cat > "$BUILD_APP_DIR/Contents/Info.plist" << PLIST
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>${APP_NAME}</string>
+    <string>${DISPLAY_NAME}</string>
     <key>CFBundleDisplayName</key>
-    <string>${APP_NAME}</string>
+    <string>${DISPLAY_NAME}</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -188,7 +189,7 @@ cat > "$BUILD_APP_DIR/Contents/Info.plist" << PLIST
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Copyright © 2026 NudgeOrbit Contributors. Released under the MIT License.</string>
+    <string>Copyright © 2026 OrbitaDel Contributors. Released under the MIT License.</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

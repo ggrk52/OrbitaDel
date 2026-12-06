@@ -1,5 +1,5 @@
 import SwiftUI
-import NudgeOrbitCore
+import OrbitaDelCore
 
 struct MenuBarPopoverView: View {
     @Bindable var store: TaskStore
@@ -27,8 +27,8 @@ struct MenuBarPopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                NudgeOrbitLogoMark(size: 20, animated: false)
-                Text("NudgeOrbit")
+                OrbitaDelLogoMark(size: 20, animated: false)
+                Text("Орбита Дел")
                     .font(RadarType.sectionTitle)
                 Spacer()
                 if store.overdueCount > 0 {
@@ -251,7 +251,7 @@ struct MenuBarPopoverView: View {
                     Image(systemName: "power")
                 }
                 .buttonStyle(RadarButtonStyle(variant: .destructive, size: .compact))
-                .help("Выйти из NudgeOrbit")
+                .help("Выйти из «Орбиты Дел»")
             }
         }
         .padding(14)

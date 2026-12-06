@@ -1,5 +1,5 @@
 import SwiftUI
-import NudgeOrbitCore
+import OrbitaDelCore
 
 private struct PendingDoneConfirmation: Identifiable {
     let id = UUID()
@@ -317,7 +317,7 @@ struct MainWindowView: View {
 
     private var sidebar: some View {
         List {
-            NudgeOrbitWordmark()
+            OrbitaDelWordmark()
                 .padding(.vertical, 4)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -570,7 +570,7 @@ struct MainWindowView: View {
         let rows = store.visibleTreeRows(collapsedParentIDs: collapsedParentIDs)
         if rows.isEmpty {
             VStack(spacing: 14) {
-                NudgeOrbitLogoMark(size: 54, animated: true)
+                OrbitaDelLogoMark(size: 54, animated: true)
                 Text("Нет задач")
                     .font(RadarType.display)
                 Text("Нажмите ⌘N, ⌘K или ⌥Space из любого окна, чтобы быстро добавить задачу.")
@@ -669,7 +669,7 @@ struct MainWindowView: View {
             .id(task.id)
         } else {
             VStack(spacing: 12) {
-                NudgeOrbitLogoMark(size: 48, animated: true)
+                OrbitaDelLogoMark(size: 48, animated: true)
                 Text("Выберите задачу")
                     .font(RadarType.sectionTitle)
                 Text("Нажмите ⌘K для быстрого перехода, ⌘⇧P для пинга или кликните по задаче.")

@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import NudgeOrbitCore
+import OrbitaDelCore
 
 @MainActor
 func copyTextToPasteboard(_ text: String) {
@@ -9,8 +9,8 @@ func copyTextToPasteboard(_ text: String) {
     NSPasteboard.general.setString(text, forType: .string)
 }
 
-/// Brand mark for NudgeOrbit ("Orbit Pulse"): 270° cobalt countdown arc, central beacon dot, and coral signal node.
-struct NudgeOrbitLogoMark: View {
+/// Brand mark for «Орбита Дел» (OrbitaDel): 270° cobalt orbital arc, central beacon dot, and coral signal node.
+struct OrbitaDelLogoMark: View {
     var size: CGFloat = 24
     var showBackdrop: Bool = true
     var animated: Bool = false
@@ -127,14 +127,14 @@ struct NudgeOrbitLogoMark: View {
     }
 }
 
-struct NudgeOrbitWordmark: View {
+struct OrbitaDelWordmark: View {
     var compact: Bool = false
 
     var body: some View {
         HStack(spacing: compact ? 8 : 10) {
-            NudgeOrbitLogoMark(size: compact ? 22 : 28, animated: false)
+            OrbitaDelLogoMark(size: compact ? 22 : 28, animated: false)
             VStack(alignment: .leading, spacing: 0) {
-                Text("NudgeOrbit")
+                Text("Орбита Дел")
                     .font(compact ? RadarType.ui(14.5, weight: .bold) : RadarType.ui(16, weight: .bold))
                     .foregroundStyle(.primary)
                 if !compact {
@@ -147,7 +147,7 @@ struct NudgeOrbitWordmark: View {
     }
 }
 
-enum NudgeOrbitMenuBarIcon {
+enum OrbitaDelMenuBarIcon {
     @MainActor
     static let templateImage: NSImage = renderTemplateImage()
 

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import NudgeOrbitCore
+@testable import OrbitaDelCore
 
 @Test func overdueAndNextNagCalculations() {
     let base = Date(timeIntervalSince1970: 1_700_000_000)

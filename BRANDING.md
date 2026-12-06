@@ -1,31 +1,32 @@
-# NudgeOrbit Identity & Rights
+# Айдентика и права «Орбита Дел» (OrbitaDel)
 
-## Brand Name
-- **App & Repository:** `NudgeOrbit`
-- **Bundle Identifier:** `dev.nudgeorbit.app`
-- **Legacy Migration:** Automatically copies existing `~/Library/Application Support/TaskRadar/tasks.json` and preferences on first launch without deleting legacy backups.
+## Название и домен
+- **Название приложения:** `Орбита Дел`
+- **Репозиторий и CLI/бинарник:** `OrbitaDel`
+- **Bundle Identifier:** `dev.orbitadel.app`
+- **Миграция данных:** при первом запуске автоматически переносит задачи из предыдущих папок `~/Library/Application Support/NudgeOrbit/tasks.json` и `TaskRadar/tasks.json` в `~/Library/Application Support/OrbitaDel/tasks.json` без удаления старых резервных копий.
 
-## Original Artwork & Assets
-- **App Icon & Wordmark (`assets/nudgeorbit-icon.png`, `assets/nudgeorbit-banner.png`):**
-  100% original procedural artwork drawn directly via CoreGraphics and SwiftUI (`NudgeOrbitLogoMark`, `NudgeOrbitMenuBarIcon`, `scripts/build_app.sh`). Zero third-party icon packs or copyrighted clip art are included in the repository.
-- **Icon Geometry:** Obsidian squircle (`#172033 -> #0B0E16`) with an orbital track, 270° cobalt countdown sweep (`#79C0FF -> #388BFD`), central pale-ice beacon (`#F0F6FC`), and 9 o'clock coral ping node (`#FF6B57`).
+## Авторская графика и права
+- **Иконка и баннер (`assets/orbitadel-icon.png`, `assets/orbitadel-banner.png`):**
+  на 100% нарисованы с нуля программно через CoreGraphics и SwiftUI (`OrbitaDelLogoMark`, `OrbitaDelMenuBarIcon`, `scripts/build_app.sh`). Сторонний клипарт и икон-паки не используются.
+- **Геометрия знака:** тёмный squircle (`#172033 → #0B0E16`), орбитальное кольцо, кобальтовая дуга отсчёта 270° (`#79C0FF → #388BFD`), белый центральный маяк (`#F0F6FC`) и коралловая точка напоминания на 9 часах (`#FF6B57`).
 
-## Color Palette
-| Token | Obsidian Dark | Light | Role |
+## Палитра
+| Токен | Тёмная (Obsidian) | Светлая | Назначение |
 | --- | --- | --- | --- |
-| `canvasBackground` | `#0B0E16` | `#F5F7FB` | Primary canvas |
-| `columnBackground` | `#10141F` | `#EDF0F4` | Kanban columns |
-| `cardBackground` | `#161B2A` | `#FFFFFF` | Task cards & inputs |
-| `activeBlue` | `#388BFD` | `#0B5ED6` | Primary CTA & orbit sweep |
-| `urgentRed` | `#FF6B57` | `#C72525` | Overdue alert & ping node |
-| `warningAmber` | `#F2A93B` | `#A35C00` | Waiting / approaching ping |
-| `doneGreen` | `#3BBA61` | `#1A7A33` | Completed & ping confirmation |
-| `progressIndigo` | `#8F8AFF` | `#4238C9` | In-progress & snooze |
+| `canvasBackground` | `#0B0E16` | `#F5F7FB` | Основной фон |
+| `columnBackground` | `#10141F` | `#EDF0F4` | Колонки канбана |
+| `cardBackground` | `#161B2A` | `#FFFFFF` | Карточки и поля ввода |
+| `activeBlue` | `#388BFD` | `#0B5ED6` | Основные кнопки и дуга |
+| `urgentRed` | `#FF6B57` | `#C72525` | Просроченные напоминания |
+| `warningAmber` | `#F2A93B` | `#A35C00` | Ожидание ответа |
+| `doneGreen` | `#3BBA61` | `#1A7A33` | Готово и подтверждение пинга |
+| `progressIndigo` | `#8F8AFF` | `#4238C9` | В работе и Snooze |
 
-## Typography
-Uses native macOS system fonts (loaded at runtime, not redistributed in git):
-- **UI & Headlines:** `Avenir Next` (`Regular`, `Medium`, `DemiBold`, `Bold`)
-- **Timers, Counts & Keycaps:** `PT Mono` (`Regular`, `Bold`)
+## Типографика
+Используются системные шрифты macOS (загружаются в рантайме, не включаются в репозиторий):
+- **Интерфейс и заголовки:** `Avenir Next` (`Regular`, `Medium`, `DemiBold`, `Bold`)
+- **Таймеры, счётчики и шорткаты:** `PT Mono` (`Regular`, `Bold`)
 
-## License
-Released under the [MIT License](LICENSE).
+## Лицензия
+Проект открыт под [MIT License](LICENSE).
