@@ -266,6 +266,16 @@ public final class TaskStore {
         rows.reserveCapacity(filtered.count)
         var visited: Set<UUID> = []
 
+        func markHiddenSubtree(of parentID: UUID) {
+            var stack = childrenByParent[parentID] ?? []
+            while let hidden = stack.popLast() {
+                guard visited.insert(hidden.id).inserted else { continue }
+                if let grandchildren = childrenByParent[hidden.id] {
+                    stack.append(contentsOf: grandchildren)
+                }
+            }
+        }
+
         func appendNode(_ task: TaskItem, depth: Int) {
             guard visited.insert(task.id).inserted else { return }
             let directChildren = childrenByParent[task.id] ?? []
@@ -291,11 +301,17 @@ public final class TaskStore {
                 for child in directChildren {
                     appendNode(child, depth: depth + 1)
                 }
+            } else {
+                markHiddenSubtree(of: task.id)
             }
         }
 
         for root in roots {
             appendNode(root, depth: 0)
+        }
+        // Fallback if malformed/corrupt persisted data introduced a pure parent cycle.
+        for orphan in filtered where !visited.contains(orphan.id) {
+            appendNode(orphan, depth: 0)
         }
         return rows
     }

@@ -72,8 +72,8 @@ public final class GlobalHotKeyManager {
                 { _, _, userData -> OSStatus in
                     guard let userData else { return noErr }
                     let manager = Unmanaged<GlobalHotKeyManager>.fromOpaque(userData).takeUnretainedValue()
-                    Task { @MainActor in
-                        manager.onHotKeyPressed?()
+                    Task { @MainActor [weak manager] in
+                        manager?.onHotKeyPressed?()
                     }
                     return noErr
                 },
@@ -84,7 +84,7 @@ public final class GlobalHotKeyManager {
             )
         }
 
-        let hotKeyID = EventHotKeyID(signature: OSType(0x5452_4452), id: 1) // "TRDR"
+        let hotKeyID = EventHotKeyID(signature: OSType(0x4F44_454C), id: 1) // "ODEL"
         RegisterEventHotKey(
             UInt32(kVK_Space),
             preset.carbonModifiers,

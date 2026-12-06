@@ -198,8 +198,8 @@ cat > "$BUILD_APP_DIR/Contents/Info.plist" << PLIST
 </plist>
 PLIST
 
-echo "4/5 Signing ad-hoc..."
-codesign --force --deep --sign - "$BUILD_APP_DIR"
+echo "4/5 Signing ad-hoc with Hardened Runtime..."
+codesign --force --deep --options runtime --sign - "$BUILD_APP_DIR"
 
 echo "5/5 Installing to $INSTALL_APP_DIR..."
 mkdir -p "$INSTALL_DIR"

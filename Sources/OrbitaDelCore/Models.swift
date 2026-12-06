@@ -319,16 +319,29 @@ public enum TaskSummaryBuilder {
               let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
             return []
         }
-        let range = NSRange(text.startIndex..., in: text)
+        let cappedText = text.count > 8_192 ? String(text.prefix(8_192)) : text
+        let range = NSRange(cappedText.startIndex..., in: cappedText)
         var seen: Set<String> = []
         var urls: [URL] = []
-        detector.enumerateMatches(in: text, options: [], range: range) { match, _, _ in
-            guard let url = match?.url,
-                  let scheme = url.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https" else {
+        detector.enumerateMatches(in: cappedText, options: [], range: range) { match, _, stop in
+            guard urls.count < 20 else {
+                stop.pointee = true
                 return
             }
-            if seen.insert(url.absoluteString).inserted {
+            guard let url = match?.url,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https",
+                  url.user == nil,
+                  url.password == nil,
+                  let host = url.host(),
+                  !host.isEmpty else {
+                return
+            }
+            let absolute = url.absoluteString
+            guard !absolute.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+                return
+            }
+            if seen.insert(absolute).inserted {
                 urls.append(url)
             }
         }
