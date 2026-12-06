@@ -50,21 +50,21 @@ struct KanbanBoardView: View {
                     .frame(width: 8, height: 8)
 
                 Text(status.displayName)
-                    .font(.subheadline.weight(.semibold))
+                    .font(RadarType.ui(13.5, weight: .bold))
                     .lineLimit(1)
 
                 Text("\(columnTasks.count)")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
+                    .font(RadarType.monoTimerBold)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
                     .background(palette.subtleSurface, in: Capsule())
                     .foregroundStyle(.secondary)
 
                 if overdueInColumn > 0 {
                     Text("\(overdueInColumn)")
-                        .font(.caption2.monospacedDigit().weight(.bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
+                        .font(RadarType.mono(11, bold: true))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
                         .background(palette.urgentBadgeFill, in: Capsule())
                         .foregroundStyle(.white)
                 }
@@ -75,12 +75,9 @@ struct KanbanBoardView: View {
                     onAddTaskInStatus(status)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
+                        .font(RadarType.ui(12, weight: .bold))
                 }
-                .buttonStyle(TactileButtonStyle())
+                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
                 .help("Добавить задачу в «\(status.displayName)»")
             }
             .padding(.horizontal, 4)
@@ -190,7 +187,7 @@ private struct KanbanCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Text(task.title)
-                    .font(.callout.weight(.semibold))
+                    .font(RadarType.ui(13.5, weight: .semibold))
                     .lineLimit(4)
                     .multilineTextAlignment(.leading)
                     .foregroundStyle(.primary)
@@ -267,8 +264,7 @@ private struct KanbanCardView: View {
                         .layoutPriority(1)
                 } else {
                     Text(isOverdue ? "молчит \(formatDurationRu(silence))" : "-\(formatDurationRu(task.remainingUntilNextNag(at: store.now)))")
-                        .font(.caption2.monospacedDigit())
-                        .fontWeight(isOverdue ? .bold : .regular)
+                        .font(isOverdue ? RadarType.monoTimerBold : RadarType.monoTimer)
                         .foregroundStyle(isOverdue ? palette.urgentRed : .secondary)
                         .lineLimit(1)
                         .layoutPriority(1)

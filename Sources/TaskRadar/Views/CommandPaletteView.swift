@@ -252,7 +252,7 @@ struct CommandPaletteView: View {
 
                     TextField("Поиск задачи, ответственного или команды…", text: $query)
                         .textFieldStyle(.plain)
-                        .font(.title3)
+                        .font(RadarType.ui(17, weight: .medium))
                         .focused($searchFocused)
                         .onSubmit {
                             executeHighlighted(in: currentItems)
@@ -271,10 +271,10 @@ struct CommandPaletteView: View {
                         }
 
                     Text("ESC")
-                        .font(.caption2.monospaced())
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 4))
+                        .font(RadarType.monoKeycap)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 16)
@@ -308,13 +308,13 @@ struct CommandPaletteView: View {
 
                                             VStack(alignment: .leading, spacing: 1) {
                                                 Text(item.title)
-                                                    .font(.callout.weight(.medium))
+                                                    .font(RadarType.callout)
                                                     .lineLimit(1)
                                                     .foregroundStyle(.primary)
 
                                                 if !item.subtitle.isEmpty {
                                                     Text(item.subtitle)
-                                                        .font(.caption)
+                                                        .font(RadarType.caption)
                                                         .lineLimit(1)
                                                         .foregroundStyle(.secondary)
                                                 }
@@ -324,9 +324,9 @@ struct CommandPaletteView: View {
 
                                             if let badge = item.badge {
                                                 Text(badge)
-                                                    .font(.caption2.monospacedDigit())
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
+                                                    .font(RadarType.monoTimer)
+                                                    .padding(.horizontal, 7)
+                                                    .padding(.vertical, 3)
                                                     .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 5))
                                                     .foregroundStyle(.secondary)
                                             }

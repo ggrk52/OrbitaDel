@@ -71,7 +71,7 @@ struct TaskRowView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(task.title)
-                        .font(.headline)
+                        .font(RadarType.headline)
                         .lineLimit(3)
                         .strikethrough(task.status == .done, color: isSelected ? .white.opacity(0.7) : .secondary)
                         .foregroundStyle(
@@ -81,8 +81,7 @@ struct TaskRowView: View {
                     Spacer(minLength: 4)
 
                     Text(timerText)
-                        .font(.caption.monospacedDigit())
-                        .fontWeight(isOverdue ? .semibold : .regular)
+                        .font(isOverdue ? RadarType.monoTimerBold : RadarType.monoTimer)
                         .foregroundStyle(
                             isSelected
                                 ? (isOverdue ? Color(red: 1.0, green: 0.78, blue: 0.76) : Color.white.opacity(0.9))

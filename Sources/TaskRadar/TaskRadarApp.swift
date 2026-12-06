@@ -162,6 +162,7 @@ final class AppController {
                 QuickCapturePanelView(store: store) {
                     appDelegate?.closeQuickCapture()
                 }
+                .environment(\.font, RadarType.body)
                 .preferredColorScheme(self?.appearanceMode.colorScheme)
             )
         }
@@ -261,6 +262,7 @@ struct TaskRadarApp: App {
     var body: some Scene {
         Window("TaskRadar", id: "main") {
             MainWindowView(store: controller.store)
+                .environment(\.font, RadarType.body)
                 .preferredColorScheme(controller.appearanceMode.colorScheme)
                 .task {
                     await controller.start(appDelegate: appDelegate) {
@@ -287,6 +289,7 @@ struct TaskRadarApp: App {
                     openSettings()
                 }
             )
+            .environment(\.font, RadarType.body)
             .preferredColorScheme(controller.appearanceMode.colorScheme)
             .task {
                 await controller.start(appDelegate: appDelegate) {
@@ -319,6 +322,7 @@ struct TaskRadarApp: App {
                 launchAtLoginMessage: controller.launchAtLoginMessage,
                 notificationClient: controller.notificationClient
             )
+            .environment(\.font, RadarType.body)
             .preferredColorScheme(controller.appearanceMode.colorScheme)
         }
     }

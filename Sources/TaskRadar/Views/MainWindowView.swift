@@ -565,19 +565,21 @@ struct MainWindowView: View {
         let rows = store.visibleTreeRows(collapsedParentIDs: collapsedParentIDs)
         if rows.isEmpty {
             VStack(spacing: 14) {
-                OrbitPulseLogoMark(size: 48, animated: true)
+                OrbitPulseLogoMark(size: 54, animated: true)
                 Text("Нет задач")
-                    .font(.title3.weight(.semibold))
+                    .font(RadarType.display)
                 Text("Нажмите ⌘N, ⌘K или ⌥Space из любого окна, чтобы быстро добавить задачу.")
-                    .font(.callout)
+                    .font(RadarType.callout)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 320)
-                Button("Добавить задачу") {
+                    .frame(maxWidth: 340)
+                Button {
                     newStatus = .waiting
                     showingNewTaskSheet = true
+                } label: {
+                    Label("Добавить задачу", systemImage: "plus.circle.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(RadarButtonStyle(variant: .primary, size: .hero))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.canvasBackground)
@@ -662,14 +664,14 @@ struct MainWindowView: View {
             .id(task.id)
         } else {
             VStack(spacing: 12) {
-                OrbitPulseLogoMark(size: 42, animated: true)
+                OrbitPulseLogoMark(size: 48, animated: true)
                 Text("Выберите задачу")
-                    .font(.headline)
+                    .font(RadarType.sectionTitle)
                 Text("Нажмите ⌘K для быстрого перехода, ⌘⇧P для пинга или кликните по задаче.")
-                    .font(.caption)
+                    .font(RadarType.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 260)
+                    .frame(maxWidth: 280)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(palette.canvasBackground)
@@ -677,9 +679,9 @@ struct MainWindowView: View {
     }
 
     private var newTaskSheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Новая рабочая задача")
-                .font(.headline)
+                .font(RadarType.display)
 
             ExpandingTextInput(
                 placeholder: "Что нужно сделать или проконтролировать",
@@ -770,14 +772,15 @@ struct MainWindowView: View {
                 }
             }
 
-            HStack {
+            HStack(spacing: 10) {
                 Spacer()
                 Button("Отмена") {
                     showingNewTaskSheet = false
                 }
+                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .regular))
                 .keyboardShortcut(.cancelAction)
 
-                Button("Создать") {
+                Button {
                     let title = newTitle
                     let assignee = newAssignee
                     let project = newProject
@@ -802,9 +805,11 @@ struct MainWindowView: View {
                             showingNewTaskSheet = false
                         }
                     }
+                } label: {
+                    Label("Создать задачу", systemImage: "plus")
                 }
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(RadarButtonStyle(variant: .primary, size: .hero))
                 .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -934,7 +939,7 @@ private struct TaskDetailInspectorView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Детали задачи")
-                        .font(.caption.weight(.semibold))
+                        .font(RadarType.labelCaps)
                         .foregroundStyle(.secondary)
 
                     ExpandingTextInput(
@@ -942,7 +947,7 @@ private struct TaskDetailInspectorView: View {
                         text: $titleDraft,
                         minLines: 3,
                         maxLines: 16,
-                        font: .body
+                        font: RadarType.headline
                     )
 
                     if !detectedURLs.isEmpty {
@@ -1029,37 +1034,37 @@ private struct TaskDetailInspectorView: View {
                                     let overrideValue: TimeInterval? = (preset == .fourHours) ? nil : preset.rawValue
                                     Task { await store.updateNagInterval(taskID: task.id, interval: overrideValue) }
                                 }
-                                .buttonStyle(.bordered)
-                                .tint(isCurrent ? palette.activeBlue : .secondary)
-                                .controlSize(.mini)
+                                .buttonStyle(
+                                    RadarButtonStyle(
+                                        variant: isCurrent ? .tinted(palette.activeBlue) : .secondary,
+                                        size: .pill
+                                    )
+                                )
                             }
 
                             Spacer()
                         }
 
                         if task.status.isActive {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 Text("Отложить:")
-                                    .font(.caption)
+                                    .font(RadarType.caption)
                                     .foregroundStyle(.secondary)
                                 Button("1ч") {
                                     Task { await store.snoozeTask(taskID: task.id, by: 3_600) }
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
+                                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .pill))
 
                                 Button("4ч") {
                                     Task { await store.snoozeTask(taskID: task.id, by: 14_400) }
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
+                                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .pill))
 
                                 Button("До 10:00") {
                                     let wake = TaskSummaryBuilder.nextMorningDate(after: store.now)
                                     Task { await store.snoozeTask(taskID: task.id, until: wake, reason: "Отложено до утра 10:00") }
                                 }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
+                                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .pill))
 
                                 Spacer()
                             }
@@ -1108,7 +1113,7 @@ private struct TaskDetailInspectorView: View {
                         }
 
                         if hasUnsavedDetails {
-                            Button("Сохранить поля") {
+                            Button {
                                 let trimmedTitle = titleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !trimmedTitle.isEmpty else { return }
                                 let trimmedAssignee = assigneeDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1124,9 +1129,10 @@ private struct TaskDetailInspectorView: View {
                                         project: trimmedProject
                                     )
                                 }
+                            } label: {
+                                Label("Сохранить поля", systemImage: "checkmark")
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .buttonStyle(RadarButtonStyle(variant: .primary, size: .regular))
                             .disabled(titleDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -1148,7 +1154,7 @@ private struct TaskDetailInspectorView: View {
                             font: .body
                         )
 
-                        HStack {
+                        HStack(spacing: 8) {
                             Button {
                                 let note = pingNote
                                 pingNote = ""
@@ -1156,16 +1162,18 @@ private struct TaskDetailInspectorView: View {
                             } label: {
                                 Label("Пнул / Апдейт", systemImage: "bell.and.waves.left.and.right")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(RadarButtonStyle(variant: .primary, size: .hero))
                             .keyboardShortcut(.return, modifiers: .command)
 
-                            Button("Выполнено") {
+                            Button {
                                 let note = pingNote
                                 onRequestStatusChange(.done, note.isEmpty ? nil : note) {
                                     pingNote = ""
                                 }
+                            } label: {
+                                Label("Выполнено", systemImage: "checkmark.circle.fill")
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(RadarButtonStyle(variant: .tinted(palette.doneGreen), size: .hero))
 
                             Spacer()
 
@@ -1183,26 +1191,30 @@ private struct TaskDetailInspectorView: View {
                                 }
                             } label: {
                                 Label(
-                                    copiedPingSummary ? "Скопировано" : "Скопировать пинг",
+                                    copiedPingSummary ? "Скопировано" : "Скопировать",
                                     systemImage: copiedPingSummary ? "checkmark" : "doc.on.clipboard"
                                 )
                             }
-                            .buttonStyle(.bordered)
-                            .tint(copiedPingSummary ? palette.doneGreen : nil)
-                            .controlSize(.small)
+                            .buttonStyle(
+                                RadarButtonStyle(
+                                    variant: copiedPingSummary ? .tinted(palette.doneGreen) : .secondary,
+                                    size: .regular
+                                )
+                            )
                         }
                     }
                 } else {
                     HStack {
                         Text("Задача выполнена")
-                            .font(.caption)
+                            .font(RadarType.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Вернуть в работу") {
+                        Button {
                             onRequestStatusChange(.inProgress, nil, nil)
+                        } label: {
+                            Label("Вернуть в работу", systemImage: "arrow.uturn.backward")
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(RadarButtonStyle(variant: .secondary, size: .regular))
                     }
                 }
 
@@ -1253,7 +1265,7 @@ private struct TaskDetailInspectorView: View {
                     } label: {
                         Label("Удалить задачу", systemImage: "trash")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RadarButtonStyle(variant: .destructive, size: .regular))
                 }
             }
             .padding(16)
@@ -1369,8 +1381,7 @@ private struct TaskDetailInspectorView: View {
                 } label: {
                     Label("+ Подзадача", systemImage: "list.bullet.indent")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
 
                 Button {
                     let toggle = {
@@ -1382,8 +1393,7 @@ private struct TaskDetailInspectorView: View {
                 } label: {
                     Label("+ Продолжение", systemImage: "arrow.right.circle")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
 
                 Menu("Связать…") {
                     if !continuationCandidates.isEmpty {
@@ -1451,15 +1461,13 @@ private struct TaskDetailInspectorView: View {
                         Button("Создать") {
                             submitRelationComposer(composer)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                        .buttonStyle(RadarButtonStyle(variant: .primary, size: .compact))
                         .disabled(relationTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                         Button("Отмена") {
                             relationComposer = nil
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                        .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
                     }
                 }
                 .padding(10)
@@ -1632,8 +1640,7 @@ private struct TaskDetailInspectorView: View {
                 Button("Снять") {
                     Task { await store.clearSnooze(taskID: task.id) }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
+                .buttonStyle(RadarButtonStyle(variant: .tinted(palette.progressIndigo), size: .compact))
             }
         }
         .padding(12)

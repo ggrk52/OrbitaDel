@@ -23,9 +23,9 @@ struct SettingsView: View {
                     OrbitPulseLogoMark(size: 46, animated: true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("TaskRadar")
-                            .font(.title3.weight(.bold))
+                            .font(RadarType.display)
                         Text("Контроль параллельных задач · 4ч радар 24/7")
-                            .font(.caption)
+                            .font(RadarType.caption)
                             .foregroundStyle(.secondary)
                     }
                 }

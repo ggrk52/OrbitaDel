@@ -29,13 +29,13 @@ struct MenuBarPopoverView: View {
             HStack(spacing: 8) {
                 OrbitPulseLogoMark(size: 20, animated: false)
                 Text("TaskRadar")
-                    .font(.headline)
+                    .font(RadarType.sectionTitle)
                 Spacer()
                 if store.overdueCount > 0 {
                     Text("Горит: \(store.overdueCount)")
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .font(RadarType.monoTimerBold)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
                         .background(palette.urgentBadgeFill, in: Capsule())
                         .foregroundStyle(.white)
                 } else {
@@ -68,8 +68,7 @@ struct MenuBarPopoverView: View {
                     Button("Добавить") {
                         submitQuickTask()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+                    .buttonStyle(RadarButtonStyle(variant: .primary, size: .regular))
                     .disabled(quickTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -192,16 +191,14 @@ struct MenuBarPopoverView: View {
                             pendingDonePrompt = nil
                             Task { await store.updateStatus(taskID: id, status: .done, includeSubtasks: false) }
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
+                        .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
 
                         Button("С подзадачами (\(prompt.openCount))") {
                             let id = prompt.task.id
                             pendingDonePrompt = nil
                             Task { await store.updateStatus(taskID: id, status: .done, includeSubtasks: true) }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.mini)
+                        .buttonStyle(RadarButtonStyle(variant: .primary, size: .compact))
 
                         Spacer()
 
@@ -214,8 +211,7 @@ struct MenuBarPopoverView: View {
                                 }
                             }
                         }
-                        .buttonStyle(.borderless)
-                        .controlSize(.mini)
+                        .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
                     }
                 }
                 .padding(8)
@@ -225,18 +221,18 @@ struct MenuBarPopoverView: View {
 
             Divider()
 
-            HStack {
-                Button("Открыть окно") {
+            HStack(spacing: 8) {
+                Button {
                     onOpenMainWindow()
+                } label: {
+                    Label("Открыть окно", systemImage: "macwindow")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(RadarButtonStyle(variant: .primary, size: .regular))
 
                 Button("⌥Space") {
                     onOpenQuickCapture()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .regular))
                 .help("Быстрый захват задачи")
 
                 Spacer()
@@ -246,7 +242,7 @@ struct MenuBarPopoverView: View {
                 } label: {
                     Image(systemName: "gearshape")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
                 .help("Настройки")
 
                 Button {
@@ -254,7 +250,7 @@ struct MenuBarPopoverView: View {
                 } label: {
                     Image(systemName: "power")
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(RadarButtonStyle(variant: .destructive, size: .compact))
                 .help("Выйти из TaskRadar")
             }
         }

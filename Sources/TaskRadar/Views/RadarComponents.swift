@@ -305,52 +305,90 @@ struct PingActionButton: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var justPinged = false
+    @State private var isHovered = false
 
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+    private var radius: CGFloat { compact ? 7 : 8 }
 
     var body: some View {
         Button {
             triggerPing()
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 if justPinged {
                     Image(systemName: "checkmark")
-                        .font(.caption2.weight(.bold))
+                        .font(RadarType.ui(compact ? 11.5 : 12.5, weight: .bold))
                         .transition(.scale(scale: 0.7).combined(with: .opacity))
                     Text("4ч")
+                        .font(RadarType.mono(compact ? 11.5 : 12.5, bold: true))
                         .transition(.opacity)
                 } else {
-                    if !compact {
-                        Image(systemName: "bell.badge")
-                            .font(.caption2)
-                    }
+                    Image(systemName: compact ? "bell.badge" : "bell.badge.fill")
+                        .font(RadarType.ui(compact ? 11.5 : 12, weight: .semibold))
                     Text("Пнул")
+                        .font(compact ? RadarType.buttonCompact : RadarType.buttonPrimary)
                 }
             }
-            .font(.caption2.weight(.semibold))
-            .frame(maxWidth: fullWidth ? .infinity : nil)
-            .padding(.horizontal, compact ? 8 : 9)
-            .padding(.vertical, compact ? 3 : 4)
+            .lineLimit(1)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: compact ? 28 : 34)
+            .padding(.horizontal, compact ? 11 : 13)
             .background(
                 backgroundColor,
-                in: RoundedRectangle(cornerRadius: compact ? 5 : 6)
+                in: RoundedRectangle(cornerRadius: radius, style: .continuous)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: compact ? 5 : 6)
-                    .stroke(justPinged ? palette.doneGreen.opacity(0.55) : Color.clear, lineWidth: 1)
+                ZStack {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(borderColor, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Color.white.opacity(colorScheme == .dark ? 0.16 : 0.45), .clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            ),
+                            lineWidth: 1
+                        )
+                }
             )
             .foregroundStyle(foregroundColor)
+            .shadow(
+                color: justPinged
+                    ? palette.doneGreen.opacity(0.24)
+                    : (isHovered && !invertedOnSelection ? palette.activeBlue.opacity(0.22) : .clear),
+                radius: isHovered ? 7 : 3,
+                y: isHovered ? 2 : 1
+            )
             .scaleEffect(justPinged && !reduceMotion ? 1.04 : 1.0)
             .animation(reduceMotion ? nil : RadarMotion.bouncySpring, value: justPinged)
+            .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isHovered)
+            .onHover { hovering in
+                isHovered = hovering
+            }
         }
         .buttonStyle(TactileButtonStyle())
     }
 
     private var backgroundColor: Color {
         if invertedOnSelection {
-            return justPinged ? Color.white.opacity(0.36) : Color.white.opacity(0.24)
+            return justPinged
+                ? Color.white.opacity(0.36)
+                : Color.white.opacity(isHovered ? 0.30 : 0.22)
         }
-        return justPinged ? palette.doneGreen.opacity(0.20) : palette.activeBlue.opacity(0.13)
+        if justPinged {
+            return palette.doneGreen.opacity(0.22)
+        }
+        return palette.activeBlue.opacity(isHovered ? 0.22 : 0.14)
+    }
+
+    private var borderColor: Color {
+        if invertedOnSelection {
+            return Color.white.opacity(justPinged ? 0.65 : (isHovered ? 0.48 : 0.30))
+        }
+        if justPinged {
+            return palette.doneGreen.opacity(0.65)
+        }
+        return palette.activeBlue.opacity(isHovered ? 0.58 : 0.32)
     }
 
     private var foregroundColor: Color {
@@ -378,19 +416,52 @@ struct CompleteActionButton: View {
     let onComplete: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
     private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+    private var radius: CGFloat { compact ? 7 : 8 }
 
     var body: some View {
         Button(action: onComplete) {
             Image(systemName: "checkmark")
-                .font(.caption2.weight(.bold))
-                .padding(.horizontal, compact ? 7 : 9)
-                .padding(.vertical, compact ? 3 : 4)
+                .font(RadarType.ui(compact ? 12 : 13, weight: .bold))
+                .frame(width: compact ? 30 : 38, height: compact ? 28 : 34)
                 .background(
-                    invertedOnSelection ? Color.white.opacity(0.20) : palette.subtleSurface,
-                    in: RoundedRectangle(cornerRadius: compact ? 5 : 6)
+                    invertedOnSelection
+                        ? Color.white.opacity(isHovered ? 0.30 : 0.20)
+                        : (isHovered ? palette.doneGreen.opacity(0.20) : palette.subtleSurface),
+                    in: RoundedRectangle(cornerRadius: radius, style: .continuous)
                 )
-                .foregroundStyle(invertedOnSelection ? Color.white : Color.secondary)
+                .overlay(
+                    ZStack {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .stroke(
+                                invertedOnSelection
+                                    ? Color.white.opacity(isHovered ? 0.50 : 0.28)
+                                    : (isHovered ? palette.doneGreen.opacity(0.58) : palette.hairlineBorder),
+                                lineWidth: 1
+                            )
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .stroke(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(colorScheme == .dark ? 0.12 : 0.45), .clear],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                ),
+                                lineWidth: 1
+                            )
+                    }
+                )
+                .foregroundStyle(
+                    invertedOnSelection
+                        ? Color.white
+                        : (isHovered ? palette.doneGreen : Color.secondary)
+                )
+                .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isHovered)
+                .onHover { hovering in
+                    isHovered = hovering
+                }
         }
         .buttonStyle(TactileButtonStyle())
         .help("Отметить выполненной")
@@ -430,13 +501,13 @@ struct AssigneeAvatarPill: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(initials)
-                .font(.system(size: compact ? 8 : 9, weight: .bold, design: .rounded))
+                .font(RadarType.ui(compact ? 8.5 : 9.5, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: compact ? 15 : 17, height: compact ? 15 : 17)
+                .frame(width: compact ? 16 : 18, height: compact ? 16 : 18)
                 .background(tint.gradient, in: Circle())
 
             Text(name)
-                .font(compact ? .caption2.weight(.medium) : .caption.weight(.medium))
+                .font(RadarType.ui(compact ? 11.5 : 12.5, weight: .semibold))
                 .foregroundStyle(invertedOnSelection ? .white : .primary)
                 .lineLimit(1)
         }
@@ -576,23 +647,18 @@ struct PulseHeaderBar: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "command")
-                        .font(.caption2)
+                        .font(RadarType.ui(11, weight: .bold))
                     Text("K")
-                        .font(.caption.weight(.semibold).monospaced())
+                        .font(RadarType.monoKeycap)
                     Text("Команды")
-                        .font(.caption)
+                        .font(RadarType.buttonCompact)
                 }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(palette.subtleSurface, in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.hairlineBorder, lineWidth: 1))
             }
-            .buttonStyle(TactileButtonStyle())
+            .buttonStyle(RadarButtonStyle(variant: .secondary, size: .compact))
             .help("Палитра команд (⌘K)")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
         .background(.bar)
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -634,15 +700,15 @@ struct PulseHeaderBar: View {
                         .frame(width: 6, height: 6)
                 }
                 Text(title)
-                    .font(.caption)
+                    .font(RadarType.captionBold)
                     .foregroundStyle(.secondary)
                 Text(value)
-                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .font(RadarType.monoTimerBold)
                     .foregroundStyle(isActive ? accent : .primary)
                     .contentTransition(.numericText())
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
             .background {
                 if isActive {
                     Capsule()

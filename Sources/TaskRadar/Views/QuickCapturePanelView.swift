@@ -19,12 +19,12 @@ struct QuickCapturePanelView: View {
             HStack(spacing: 8) {
                 OrbitPulseLogoMark(size: 20, animated: true)
                 Text("Быстрая задача")
-                    .font(.headline)
+                    .font(RadarType.sectionTitle)
                 Spacer()
                 Text("\(nagPreset.shortLabel) пинг 24/7")
-                    .font(.caption.monospacedDigit())
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
+                    .font(RadarType.monoTimerBold)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
                     .background(palette.subtleSurface, in: Capsule())
                     .foregroundStyle(.secondary)
             }
@@ -113,10 +113,15 @@ struct QuickCapturePanelView: View {
 
                 Spacer()
 
-                Button("Сохранить") {
+                Button("Закрыть") {
+                    onClose()
+                }
+                .buttonStyle(RadarButtonStyle(variant: .secondary, size: .regular))
+
+                Button("Сохранить задачу") {
                     saveAndClose()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(RadarButtonStyle(variant: .primary, size: .regular))
                 .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

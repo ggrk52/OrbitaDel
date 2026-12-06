@@ -125,9 +125,9 @@ struct RadarPalette {
 
     func urgencyColor(for task: TaskItem, at now: Date) -> Color {
         if !task.status.isActive { return doneGreen }
-        let silence = task.silenceDuration(at: now)
-        if silence >= nagIntervalSeconds { return urgentRed }
-        if nagIntervalSeconds - silence <= 3600 { return warningAmber }
+        if task.isSnoozed(at: now) { return progressIndigo }
+        if task.isOverdue(at: now) { return urgentRed }
+        if task.remainingUntilNextNag(at: now) <= 3_600 { return warningAmber }
         return activeBlue
     }
 
@@ -142,6 +142,43 @@ struct RadarPalette {
     }
 }
 
+/// Brand typography ("Orbit Pulse"): Avenir Next geometric-humanist display/UI + PT Mono telemetry.
+enum RadarType {
+    static let uiFamily = "Avenir Next"
+    static let monoFamily = "PT Mono"
+
+    static func ui(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        let postScript: String
+        switch weight {
+        case .heavy, .black: postScript = "AvenirNext-Heavy"
+        case .bold: postScript = "AvenirNext-Bold"
+        case .semibold: postScript = "AvenirNext-DemiBold"
+        case .medium: postScript = "AvenirNext-Medium"
+        default: postScript = "AvenirNext-Regular"
+        }
+        return Font.custom(postScript, size: size)
+    }
+
+    static func mono(_ size: CGFloat, bold: Bool = false) -> Font {
+        Font.custom(bold ? "PTMono-Bold" : "PTMono-Regular", size: size)
+    }
+
+    static let display = ui(20, weight: .bold)
+    static let sectionTitle = ui(16, weight: .bold)
+    static let headline = ui(14.5, weight: .semibold)
+    static let callout = ui(13.5, weight: .medium)
+    static let body = ui(13.5, weight: .regular)
+    static let caption = ui(11.5, weight: .medium)
+    static let captionBold = ui(11.5, weight: .semibold)
+    static let badge = ui(11, weight: .semibold)
+    static let labelCaps = ui(10.5, weight: .bold)
+    static let buttonPrimary = ui(13, weight: .semibold)
+    static let buttonCompact = ui(12, weight: .semibold)
+    static let monoTimer = mono(11.5, bold: false)
+    static let monoTimerBold = mono(11.5, bold: true)
+    static let monoKeycap = mono(11, bold: true)
+}
+
 enum RadarMotion {
     static let snappyEaseOut = Animation.timingCurve(0.23, 1.0, 0.32, 1.0, duration: 0.20)
     static let pressSpring = Animation.spring(response: 0.20, dampingFraction: 0.82)
@@ -149,6 +186,192 @@ enum RadarMotion {
     static let bouncySpring = Animation.spring(response: 0.34, dampingFraction: 0.70)
     static let ringSpring = Animation.spring(response: 0.38, dampingFraction: 0.78)
     static let pillSlide = Animation.spring(response: 0.28, dampingFraction: 0.84)
+}
+
+enum RadarButtonVariant {
+    case primary
+    case secondary
+    case tinted(Color)
+    case destructive
+}
+
+enum RadarButtonSize {
+    case hero
+    case regular
+    case compact
+    case pill
+
+    var minHeight: CGFloat {
+        switch self {
+        case .hero: return 36
+        case .regular: return 32
+        case .compact: return 28
+        case .pill: return 28
+        }
+    }
+
+    var horizontalPadding: CGFloat {
+        switch self {
+        case .hero: return 15
+        case .regular: return 13
+        case .compact: return 11
+        case .pill: return 11
+        }
+    }
+
+    var cornerRadius: CGFloat {
+        switch self {
+        case .hero: return 9
+        case .regular: return 8
+        case .compact: return 7
+        case .pill: return 999
+        }
+    }
+
+    var font: Font {
+        switch self {
+        case .hero, .regular: return RadarType.buttonPrimary
+        case .compact, .pill: return RadarType.buttonCompact
+        }
+    }
+}
+
+struct RadarButtonStyle: ButtonStyle {
+    var variant: RadarButtonVariant = .secondary
+    var size: RadarButtonSize = .regular
+    var fullWidth: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        RadarButtonBody(
+            configuration: configuration,
+            variant: variant,
+            size: size,
+            fullWidth: fullWidth
+        )
+    }
+}
+
+private struct RadarButtonBody: View {
+    let configuration: ButtonStyle.Configuration
+    let variant: RadarButtonVariant
+    let size: RadarButtonSize
+    let fullWidth: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    private var palette: RadarPalette { RadarPalette(scheme: colorScheme) }
+
+    var body: some View {
+        configuration.label
+            .font(size.font)
+            .lineLimit(1)
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, size.horizontalPadding)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: size.minHeight)
+            .background(backgroundShape)
+            .overlay(borderOverlay)
+            .shadow(color: shadowColor, radius: isHovered && isEnabled ? 8 : 3, y: isHovered && isEnabled ? 3 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.90 : 1.0) : 0.45)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1.0)
+            .animation(reduceMotion ? nil : RadarMotion.pressSpring, value: configuration.isPressed)
+            .animation(reduceMotion ? nil : RadarMotion.snappyEaseOut, value: isHovered)
+            .contentShape(RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous))
+            .onHover { hovering in
+                isHovered = hovering
+            }
+    }
+
+    @ViewBuilder
+    private var backgroundShape: some View {
+        let shape = RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous)
+        switch variant {
+        case .primary:
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        palette.activeBlue.opacity(isHovered ? 1.0 : 0.96),
+                        palette.activeBlue.opacity(colorScheme == .dark ? 0.80 : 0.90)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        case .secondary:
+            shape.fill(
+                colorScheme == .dark
+                    ? Color.white.opacity(isHovered ? 0.12 : 0.075)
+                    : (isHovered ? Color(red: 0.94, green: 0.955, blue: 0.985) : Color.white)
+            )
+        case .tinted(let tint):
+            shape.fill(tint.opacity(isHovered ? 0.24 : 0.14))
+        case .destructive:
+            shape.fill(palette.urgentRed.opacity(isHovered ? 0.24 : 0.13))
+        }
+    }
+
+    private var borderOverlay: some View {
+        let shape = RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous)
+        return ZStack {
+            shape.stroke(borderColor, lineWidth: 1)
+            // Subtle top specular catchlight on elevated controls
+            shape
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(topCatchlightOpacity), .clear],
+                        startPoint: .top,
+                        endPoint: .center
+                    ),
+                    lineWidth: 1
+                )
+        }
+    }
+
+    private var topCatchlightOpacity: Double {
+        switch variant {
+        case .primary: return 0.30
+        case .secondary: return colorScheme == .dark ? 0.14 : 0.60
+        case .tinted, .destructive: return colorScheme == .dark ? 0.12 : 0.35
+        }
+    }
+
+    private var borderColor: Color {
+        switch variant {
+        case .primary:
+            return palette.cobaltSky.opacity(isHovered ? 0.65 : 0.40)
+        case .secondary:
+            return isHovered ? palette.activeBlue.opacity(0.45) : palette.hairlineBorder
+        case .tinted(let tint):
+            return tint.opacity(isHovered ? 0.62 : 0.36)
+        case .destructive:
+            return palette.urgentRed.opacity(isHovered ? 0.62 : 0.35)
+        }
+    }
+
+    private var foregroundColor: Color {
+        switch variant {
+        case .primary: return .white
+        case .secondary: return .primary
+        case .tinted(let tint): return tint
+        case .destructive: return palette.urgentRed
+        }
+    }
+
+    private var shadowColor: Color {
+        guard isEnabled else { return .clear }
+        switch variant {
+        case .primary:
+            return palette.activeBlue.opacity(isHovered ? 0.34 : 0.22)
+        case .secondary:
+            return Color.black.opacity(colorScheme == .dark ? 0.24 : 0.06)
+        case .tinted(let tint):
+            return tint.opacity(isHovered ? 0.18 : 0.06)
+        case .destructive:
+            return palette.urgentRed.opacity(isHovered ? 0.18 : 0.0)
+        }
+    }
 }
 
 struct TactileButtonStyle: ButtonStyle {
