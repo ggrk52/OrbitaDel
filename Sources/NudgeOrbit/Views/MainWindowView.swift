@@ -1,5 +1,5 @@
 import SwiftUI
-import TaskRadarCore
+import NudgeOrbitCore
 
 private struct PendingDoneConfirmation: Identifiable {
     let id = UUID()
@@ -317,6 +317,11 @@ struct MainWindowView: View {
 
     private var sidebar: some View {
         List {
+            NudgeOrbitWordmark()
+                .padding(.vertical, 4)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
             Section("Радар") {
                 ForEach(TaskFilter.allCases) { filter in
                     let isSelected = store.selectedFilter == filter
@@ -565,7 +570,7 @@ struct MainWindowView: View {
         let rows = store.visibleTreeRows(collapsedParentIDs: collapsedParentIDs)
         if rows.isEmpty {
             VStack(spacing: 14) {
-                OrbitPulseLogoMark(size: 54, animated: true)
+                NudgeOrbitLogoMark(size: 54, animated: true)
                 Text("Нет задач")
                     .font(RadarType.display)
                 Text("Нажмите ⌘N, ⌘K или ⌥Space из любого окна, чтобы быстро добавить задачу.")
@@ -664,7 +669,7 @@ struct MainWindowView: View {
             .id(task.id)
         } else {
             VStack(spacing: 12) {
-                OrbitPulseLogoMark(size: 48, animated: true)
+                NudgeOrbitLogoMark(size: 48, animated: true)
                 Text("Выберите задачу")
                     .font(RadarType.sectionTitle)
                 Text("Нажмите ⌘K для быстрого перехода, ⌘⇧P для пинга или кликните по задаче.")

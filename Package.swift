@@ -2,28 +2,28 @@
 import PackageDescription
 
 let package = Package(
-    name: "TaskRadar",
+    name: "NudgeOrbit",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "TaskRadarCore", targets: ["TaskRadarCore"]),
-        .executable(name: "TaskRadar", targets: ["TaskRadar"])
+        .library(name: "NudgeOrbitCore", targets: ["NudgeOrbitCore"]),
+        .executable(name: "NudgeOrbit", targets: ["NudgeOrbit"])
     ],
     targets: [
         .target(
-            name: "TaskRadarCore"
+            name: "NudgeOrbitCore"
         ),
         .executableTarget(
-            name: "TaskRadar",
-            dependencies: ["TaskRadarCore"],
+            name: "NudgeOrbit",
+            dependencies: ["NudgeOrbitCore"],
             linkerSettings: [
                 .linkedFramework("Carbon")
             ]
         ),
         .testTarget(
-            name: "TaskRadarCoreTests",
-            dependencies: ["TaskRadarCore"]
+            name: "NudgeOrbitCoreTests",
+            dependencies: ["NudgeOrbitCore"]
         )
     ]
 )

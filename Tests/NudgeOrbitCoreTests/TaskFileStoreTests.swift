@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import TaskRadarCore
+@testable import NudgeOrbitCore
 
 private func makeTempFileURL() -> (dir: URL, file: URL) {
     let dir = FileManager.default.temporaryDirectory

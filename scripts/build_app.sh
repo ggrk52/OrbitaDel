@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-APP_NAME="TaskRadar"
-BUNDLE_ID="com.local.TaskRadar"
+APP_NAME="NudgeOrbit"
+BUNDLE_ID="dev.nudgeorbit.app"
 BUILD_APP_DIR="$ROOT_DIR/build/${APP_NAME}.app"
 INSTALL_DIR="$HOME/Applications"
 INSTALL_APP_DIR="$INSTALL_DIR/${APP_NAME}.app"
@@ -187,6 +187,8 @@ cat > "$BUILD_APP_DIR/Contents/Info.plist" << PLIST
     <string>1.0.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 NudgeOrbit Contributors. Released under the MIT License.</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

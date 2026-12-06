@@ -1,5 +1,5 @@
 import SwiftUI
-import TaskRadarCore
+import NudgeOrbitCore
 
 struct KanbanBoardView: View {
     @Bindable var store: TaskStore

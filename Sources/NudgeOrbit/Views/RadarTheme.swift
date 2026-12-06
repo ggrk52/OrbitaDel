@@ -1,5 +1,5 @@
 import SwiftUI
-import TaskRadarCore
+import NudgeOrbitCore
 
 enum AppAppearanceMode: String, CaseIterable, Identifiable, Sendable {
     case system

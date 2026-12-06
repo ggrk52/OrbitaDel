@@ -1,5 +1,5 @@
 import SwiftUI
-import TaskRadarCore
+import NudgeOrbitCore
 
 struct QuickCapturePanelView: View {
     @Bindable var store: TaskStore
@@ -17,11 +17,11 @@ struct QuickCapturePanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                OrbitPulseLogoMark(size: 20, animated: true)
-                Text("Быстрая задача")
+                NudgeOrbitLogoMark(size: 20, animated: true)
+                Text("NudgeOrbit · Быстрая задача")
                     .font(RadarType.sectionTitle)
                 Spacer()
-                Text("\(nagPreset.shortLabel) пинг 24/7")
+                Text("Шаг \(nagPreset.shortLabel)")
                     .font(RadarType.monoTimerBold)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)

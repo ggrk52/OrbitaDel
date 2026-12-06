@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 import UserNotifications
-import TaskRadarCore
+import NudgeOrbitCore
 
 struct SettingsView: View {
     @Binding var hotKeyEnabled: Bool
@@ -20,11 +20,19 @@ struct SettingsView: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    OrbitPulseLogoMark(size: 46, animated: true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("TaskRadar")
-                            .font(RadarType.display)
-                        Text("Контроль параллельных задач · 4ч радар 24/7")
+                    NudgeOrbitLogoMark(size: 48, animated: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 7) {
+                            Text("NudgeOrbit")
+                                .font(RadarType.display)
+                            Text("v1.0.0 · MIT")
+                                .font(RadarType.monoKeycap)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.secondary.opacity(0.14), in: Capsule())
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("Умный таск-менеджер с ритмом напоминаний")
                             .font(RadarType.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -93,7 +101,7 @@ struct SettingsView: View {
                 .disabled(!hotKeyEnabled)
             }
 
-            Section("Уведомления (каждые 4 часа 24/7)") {
+            Section("Уведомления") {
                 HStack {
                     Text("Статус разрешений")
                     Spacer()

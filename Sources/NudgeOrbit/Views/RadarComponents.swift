@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import TaskRadarCore
+import NudgeOrbitCore
 
 @MainActor
 func copyTextToPasteboard(_ text: String) {
@@ -9,8 +9,8 @@ func copyTextToPasteboard(_ text: String) {
     NSPasteboard.general.setString(text, forType: .string)
 }
 
-/// Brand mark for TaskRadar ("Orbit Pulse"): 270° cobalt countdown arc, central beacon dot, and coral signal node.
-struct OrbitPulseLogoMark: View {
+/// Brand mark for NudgeOrbit ("Orbit Pulse"): 270° cobalt countdown arc, central beacon dot, and coral signal node.
+struct NudgeOrbitLogoMark: View {
     var size: CGFloat = 24
     var showBackdrop: Bool = true
     var animated: Bool = false
@@ -127,7 +127,27 @@ struct OrbitPulseLogoMark: View {
     }
 }
 
-enum OrbitPulseMenuBarIcon {
+struct NudgeOrbitWordmark: View {
+    var compact: Bool = false
+
+    var body: some View {
+        HStack(spacing: compact ? 8 : 10) {
+            NudgeOrbitLogoMark(size: compact ? 22 : 28, animated: false)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("NudgeOrbit")
+                    .font(compact ? RadarType.ui(14.5, weight: .bold) : RadarType.ui(16, weight: .bold))
+                    .foregroundStyle(.primary)
+                if !compact {
+                    Text("Фокус на задачах")
+                        .font(RadarType.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+enum NudgeOrbitMenuBarIcon {
     @MainActor
     static let templateImage: NSImage = renderTemplateImage()
 

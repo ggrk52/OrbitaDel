@@ -1,6 +1,6 @@
 import Foundation
 import UserNotifications
-import TaskRadarCore
+import NudgeOrbitCore
 
 public final class SystemNotificationClient: NSObject, NotificationCenterClient, UNUserNotificationCenterDelegate, @unchecked Sendable {
     public static let pingActionIdentifier = "PING_NOW"
@@ -121,10 +121,10 @@ public final class SystemNotificationClient: NSObject, NotificationCenterClient,
 
     public func sendTestNotification() async throws {
         let req = ScheduledNotificationRequest(
-            identifier: "task-radar-test-\(UUID().uuidString)",
-            title: "TaskRadar работает",
+            identifier: "nudge-orbit-test-\(UUID().uuidString)",
+            title: "NudgeOrbit работает",
             subtitle: "Проверка уведомлений",
-            body: "Напоминания каждые 4 часа активны 24/7.",
+            body: "Умные напоминания по задачам активны.",
             categoryIdentifier: NotificationScheduler.summaryCategory,
             timeInterval: 1,
             repeats: false,

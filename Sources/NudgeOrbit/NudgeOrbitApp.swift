@@ -3,7 +3,7 @@ import Observation
 import os
 import ServiceManagement
 import SwiftUI
-import TaskRadarCore
+import NudgeOrbitCore
 
 private final class QuietHoursLockBox: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock(initialState: QuietHoursConfig())
@@ -78,6 +78,8 @@ final class AppController {
     private var isReady = false
 
     init() {
+        Self.migrateLegacyDefaultsIfNeeded()
+
         let initialQuiet: QuietHoursConfig
         if let data = UserDefaults.standard.data(forKey: "quietHoursConfig"),
            let decoded = try? JSONDecoder().decode(QuietHoursConfig.self, from: data) {
@@ -147,6 +149,28 @@ final class AppController {
         client.installDelegateAndCategoriesSync()
     }
 
+    private static func migrateLegacyDefaultsIfNeeded() {
+        let defaults = UserDefaults.standard
+        let markerKey = "didMigrateLegacyTaskRadarDefaults"
+        guard !defaults.bool(forKey: markerKey) else { return }
+        defer { defaults.set(true, forKey: markerKey) }
+
+        guard let legacy = UserDefaults(suiteName: "com.local.TaskRadar") else { return }
+        let keys = [
+            "hotKeyEnabled",
+            "hotKeyPreset",
+            "appearanceMode",
+            "hideDockIconWhenClosed",
+            "quietHoursConfig",
+            "workspaceViewMode"
+        ]
+        for key in keys where defaults.object(forKey: key) == nil {
+            if let value = legacy.object(forKey: key) {
+                defaults.set(value, forKey: key)
+            }
+        }
+    }
+
     func start(appDelegate: AppDelegate, openMainWindow: @escaping @MainActor () -> Void) async {
         appDelegateRef = appDelegate
         appDelegate.setHideDockIconWhenClosed(hideDockIconWhenClosed)
@@ -197,7 +221,6 @@ final class AppController {
 
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            _ = await self.notificationClient.registerCategoriesAndRequestAuth()
             await self.store.loadAndReconcile()
             self.store.startReconcileTimer()
 
@@ -206,6 +229,10 @@ final class AppController {
             self.readyContinuations.removeAll()
             for cont in waiting {
                 cont.resume()
+            }
+
+            if await self.notificationClient.registerCategoriesAndRequestAuth() {
+                await self.store.reconcileNow()
             }
         }
 
@@ -253,14 +280,14 @@ final class AppController {
 }
 
 @main
-struct TaskRadarApp: App {
+struct NudgeOrbitApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @State private var controller = AppController()
 
     var body: some Scene {
-        Window("TaskRadar", id: "main") {
+        Window("NudgeOrbit", id: "main") {
             MainWindowView(store: controller.store)
                 .environment(\.font, RadarType.body)
                 .preferredColorScheme(controller.appearanceMode.colorScheme)
@@ -299,7 +326,7 @@ struct TaskRadarApp: App {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(nsImage: OrbitPulseMenuBarIcon.templateImage)
+                Image(nsImage: NudgeOrbitMenuBarIcon.templateImage)
                 if controller.store.overdueCount > 0 {
                     Text("\(controller.store.overdueCount)")
                         .monospacedDigit()

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import TaskRadarCore
+@testable import NudgeOrbitCore
 
 final class InMemoryPersistence: TaskPersisting, @unchecked Sendable {
     var stored: [TaskItem]
